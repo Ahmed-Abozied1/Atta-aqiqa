@@ -1,6 +1,7 @@
 rules_version = '2';
 
 // مفيش سيرفر — القواعد دي هي الحماية الوحيدة للبيانات
+// أي تعديل هنا: شغّل scripts/firebase/security-test.ts بعد الـ deploy
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -14,21 +15,40 @@ service cloud.firestore {
     }
     function isAdmin() { return hasRole(['ADMIN']); }
     function isStaff() { return hasRole(['ADMIN', 'STAFF']); }
-    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function data() { return request.resource.data; }
+    function onlyChanges(keys) { return data().diff(resource.data).affectedKeys().hasOnly(keys); }
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(v, max) { return v == null || str(v, 0, max); }
+    // وقت الإنشاء لازم يبقى وقت السيرفر الحقيقي (serverTimestamp) — مفيش تواريخ مزيّفة
+    function stampedNow() { return data().createdAt == request.time && data().updatedAt == request.time; }
+    // الصور المسموحة: من Cloudinary بتاعنا أو صورة حساب جوجل بس — مفيش روابط لمواقع خارجية
+    function safeImage(v) {
+      return v == null
+        || (v is string && v.size() < 500
+            && (v.matches('https://res[.]cloudinary[.]com/dlf0tljjj/.*')
+                || v.matches('https://lh[0-9][.]googleusercontent[.]com/.*')));
+    }
+    function product(id) { return get(/databases/$(database)/documents/products/$(id)).data; }
 
     // ===== المستخدمين =====
     match /users/{uid} {
       allow read: if (signedIn() && request.auth.uid == uid) || isStaff();
       // التسجيل: المستخدم يعمل الـ doc بتاعه بدور USER بس
       allow create: if (signedIn() && request.auth.uid == uid
-                        && request.resource.data.role == 'USER'
-                        && request.resource.data.isActive == true
-                        && request.resource.data.email == request.auth.token.email.lower())
+                        && data().keys().hasOnly(['name', 'email', 'phone', 'image', 'role', 'isActive', 'createdAt', 'updatedAt'])
+                        && data().role == 'USER'
+                        && data().isActive == true
+                        && data().email == request.auth.token.email.lower()
+                        && str(data().name, 1, 100)
+                        && optStr(data().phone, 30)
+                        && safeImage(data().image))
                     || isAdmin();
       // المستخدم يعدّل اسمه/موبايله/صورته بس — الدور والتفعيل للأدمن
       allow update: if (signedIn() && request.auth.uid == uid
-                        && onlyChanges(['name', 'phone', 'image', 'updatedAt']))
+                        && onlyChanges(['name', 'phone', 'image', 'updatedAt'])
+                        && str(data().name, 1, 100)
+                        && optStr(data().phone, 30)
+                        && safeImage(data().image))
                     || isAdmin();
       allow delete: if isAdmin();
     }
@@ -46,37 +66,51 @@ service cloud.firestore {
     match /counters/orders {
       allow read: if true;
       // يزيد 1 بالظبط، ولازم الطلب بنفس الرقم يتعمل في نفس العملية
-      allow create: if request.resource.data.last == 1
+      allow create: if data().keys().hasOnly(['last']) && data().last == 1
                     && existsAfter(/databases/$(database)/documents/orders/1);
-      allow update: if request.resource.data.last == resource.data.last + 1
-                    && existsAfter(/databases/$(database)/documents/orders/$(string(request.resource.data.last)));
+      allow update: if data().keys().hasOnly(['last'])
+                    && data().last == resource.data.last + 1
+                    && existsAfter(/databases/$(database)/documents/orders/$(string(data().last)));
     }
 
     // ===== الطلبات =====
     match /orders/{orderId} {
       allow read: if isStaff() || (signedIn() && resource.data.userId == request.auth.uid);
 
-      // أي حد (حتى الضيف) يقدر يعمل طلب — بس بالسعر الحقيقي وبرقم من العداد
+      // أي حد (حتى الضيف) يقدر يعمل طلب — بس بالسعر الحقيقي، وبرقم من العداد،
+      // وبيانات المنتج لازم تطابق المنتج الحقيقي (مفيش رسايل مزيّفة للموظفين)
       allow create: if
-        orderId == string(request.resource.data.orderNumber)
-        && getAfter(/databases/$(database)/documents/counters/orders).data.last == request.resource.data.orderNumber
+        data().keys().hasOnly(['orderNumber', 'userId', 'userName', 'userEmail', 'productId', 'productName',
+          'productImage', 'productLocation', 'status', 'totalPrice', 'quantity', 'intent', 'beneficiaryName',
+          'phone', 'isArchived', 'createdAt', 'updatedAt'])
+        && orderId == string(data().orderNumber)
+        && getAfter(/databases/$(database)/documents/counters/orders).data.last == data().orderNumber
         && !exists(/databases/$(database)/documents/orders/$(orderId))
-        && request.resource.data.status == 'PENDING'
-        && request.resource.data.isArchived == false
-        && request.resource.data.quantity is int
-        && request.resource.data.quantity >= 1 && request.resource.data.quantity <= 100
-        && request.resource.data.totalPrice ==
-             get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.price
-             * request.resource.data.quantity
-        && request.resource.data.intent in ['ADHIYA', 'BUY', 'AQEEQA', 'NAZR', 'KAFFARA', 'SADAKA']
-        && str(request.resource.data.beneficiaryName, 2, 100)
-        && str(request.resource.data.phone, 6, 30)
-        && (request.resource.data.userId == null
-            || (signedIn() && request.resource.data.userId == request.auth.uid));
+        && stampedNow()
+        && data().status == 'PENDING'
+        && data().isArchived == false
+        && data().quantity is int
+        && data().quantity >= 1 && data().quantity <= 100
+        && data().totalPrice == product(data().productId).price * data().quantity
+        && data().productName == product(data().productId).name
+        && data().productImage == product(data().productId).get('imageUrl', null)
+        && data().productLocation == product(data().productId).get('location', null)
+        && data().intent in ['ADHIYA', 'BUY', 'AQEEQA', 'NAZR', 'KAFFARA', 'SADAKA']
+        && str(data().beneficiaryName, 2, 100)
+        && str(data().phone, 6, 30)
+        && (
+          // ضيف: مفيش بيانات حساب
+          (data().userId == null && data().userName == null && data().userEmail == null)
+          // مستخدم مسجّل: بياناته هو بس
+          || (signedIn() && data().userId == request.auth.uid
+              && (data().userEmail == null || data().userEmail == request.auth.token.email)
+              && optStr(data().userName, 100))
+        );
 
       // الموظف يغيّر الحالة/الأرشفة بس، والحذف للأدمن
       allow update: if isStaff() && onlyChanges(['status', 'isArchived', 'updatedAt'])
-                    && request.resource.data.status in ['PENDING', 'RECEIVED', 'EXECUTING', 'COMPLETED'];
+                    && data().status in ['PENDING', 'RECEIVED', 'EXECUTING', 'COMPLETED']
+                    && data().isArchived is bool;
       allow delete: if isAdmin();
     }
 
@@ -84,14 +118,20 @@ service cloud.firestore {
     match /reviews/{id} {
       allow read: if resource.data.isApproved == true || isStaff();
       // أي حد يكتب تقييم بس بيبقى غير معتمد لحد ما الإدارة توافق
-      allow create: if request.resource.data.isApproved == false
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
-        && str(request.resource.data.name, 1, 80)
-        && (request.resource.data.comment == null || str(request.resource.data.comment, 0, 2000))
-        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
-        && (request.resource.data.userId == null
-            || (signedIn() && request.resource.data.userId == request.auth.uid));
+      allow create: if
+        data().keys().hasOnly(['rating', 'comment', 'productId', 'productName', 'userId', 'name', 'image',
+          'isGuest', 'isApproved', 'createdAt', 'updatedAt'])
+        && data().isApproved == false
+        && stampedNow()
+        && data().rating is int
+        && data().rating >= 1 && data().rating <= 5
+        && str(data().name, 1, 80)
+        && optStr(data().comment, 2000)
+        && data().isGuest is bool
+        && exists(/databases/$(database)/documents/products/$(data().productId))
+        && (data().productName == null || data().productName == product(data().productId).name)
+        && (safeImage(data().image) || isStaff())
+        && (data().userId == null || (signedIn() && data().userId == request.auth.uid));
       allow update: if isStaff();
       allow delete: if isAdmin();
     }

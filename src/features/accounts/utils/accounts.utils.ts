@@ -1,3 +1,4 @@
+import { csvCell } from '@/lib/export'
 import { format } from 'date-fns'
 import { ar } from 'date-fns/locale'
 import { ROLE_LABELS } from '../constants/accounts.constants'
@@ -61,7 +62,7 @@ export const convertToCSV = (data: Record<string, unknown>[]): string => {
   const csvRows = [
     headers.join(','),
     ...data.map(row =>
-      headers.map(header => JSON.stringify(row[header])).join(',')
+      headers.map(header => csvCell(row[header])).join(',')
     ),
   ]
   return csvRows.join('\n')
