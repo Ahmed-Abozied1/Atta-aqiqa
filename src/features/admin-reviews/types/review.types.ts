@@ -5,6 +5,7 @@ export interface Review {
   isApproved: boolean;
   createdAt: string;
   updatedAt: string;
+  /** الاسم/الصورة المعروضين (من الحساب أو ضيف أو تقييم مضاف من الأدمن) */
   guestName?: string | null;
   guestImage?: string | null;
   userId?: string | null;
@@ -16,7 +17,7 @@ export interface Review {
   } | null;
   product: {
     name: string;
-    price: number;
-    location: string;
+    price?: number;
+    location?: string;
   };
 }

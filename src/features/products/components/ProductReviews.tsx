@@ -2,82 +2,42 @@
 
 import { Star, Loader2 } from "lucide-react";
 import { ReviewCard } from "./ReviewCard";
-import { useState, useEffect } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { useModalStore } from "@/store/useModalStore";
 import { AppButton } from "@/components/common/AppButton";
-import { useProduct } from "../hooks/useProduct";
-
-interface Review {
-  id: string;
-  rating: number;
-  comment: string;
-  createdAt: string;
-  guestName?: string | null;
-  guestImage?: string | null;
-  user?: {
-    name: string;
-    image: string | null;
-  } | null;
-}
+import { useProductReviews } from "../hooks/useProductReviews";
 
 interface ProductReviewsProps {
   productId: string;
+  productName?: string;
 }
 
-export const ProductReviews = ({ productId }: ProductReviewsProps) => {
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(true);
+export const ProductReviews = ({ productId, productName }: ProductReviewsProps) => {
   const { open } = useModalStore();
-  const { refetch: refetchProduct } = useProduct(productId);
-  const [ratingStats, setRatingStats] = useState({
-    average: 0,
-    total: 0,
-    distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
-  });
+  const { data, isPending: loading, error } = useProductReviews(productId);
 
   useEffect(() => {
-    fetchReviews();
-  }, [productId]);
-
-  const fetchReviews = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/reviews?productId=${productId}`);
-      if (!response.ok) throw new Error('Failed to fetch reviews');
-      const data = await response.json();
-      setReviews(data);
-      
-      const total = data.length;
-      const sum = data.reduce((acc: number, r: Review) => acc + r.rating, 0);
-      const avg = total > 0 ? sum / total : 0;
-      
-      const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-      data.forEach((r: Review) => {
-        dist[r.rating as keyof typeof dist]++;
-      });
-      
-      setRatingStats({
-        average: avg,
-        total,
-        distribution: dist
-      });
-    } catch (error) {
-      console.error('Error fetching reviews:', error);
+    if (error) {
+      console.error("Error fetching reviews:", error);
       toast.error("حدث خطأ في تحميل التقييمات");
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [error]);
+  const reviews = useMemo(() => data ?? [], [data]);
 
-  const handleReviewSubmitted = async () => {
-    await refetchProduct();
-    await fetchReviews();
-  };
+  const ratingStats = useMemo(() => {
+    const total = reviews.length;
+    const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
+    const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    reviews.forEach((r) => {
+      if (r.rating in dist) dist[r.rating as keyof typeof dist]++;
+    });
+    return { average: total > 0 ? sum / total : 0, total, distribution: dist };
+  }, [reviews]);
 
   const handleOpenReviewModal = () => {
-    open("REVIEW", { productId, onSuccess: handleReviewSubmitted });
+    open("REVIEW", { productId, productName });
   };
 
   return (
@@ -153,9 +113,9 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
                   reviews.map((review) => (
                     <ReviewCard
                       key={review.id}
-                      name={review.guestName || review.user?.name || "مجهول"}
-                      image={review.guestImage || review.user?.image || null}
-                      comment={review.comment}
+                      name={review.name || "مجهول"}
+                      image={review.image}
+                      comment={review.comment ?? ""}
                       rating={review.rating}
                     />
                   ))

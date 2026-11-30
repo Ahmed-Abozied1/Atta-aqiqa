@@ -3,7 +3,6 @@
 import { SidebarMenu } from "./SidebarMenu";
 import Link from "next/link";
 import { getInitials } from "@/lib/getInitials";
-import { useProfileStore } from "@/store/profileStore";
 import { Avatar,AvatarImage,AvatarFallback } from "@/components/ui/avatar";
 import { AtaaLogo } from "@/components/ui/icons/AtaaLogo";
 
@@ -16,8 +15,8 @@ interface User {
 }
 
 const Sidebar = ({ className, user }: { className?: string; user: User }) => {
-  const { user: profileUser } = useProfileStore();
-  const displayUser = profileUser || user;
+  // بيانات المستخدم جاية لحظياً من useAuth (onSnapshot) فأي تعديل في البروفايل بيظهر هنا لوحده
+  const displayUser = user;
   
   return (
     <aside className={`relative bg-bg flex flex-col h-full md:h-auto border-l border-transparent md:border-card ${className}`}>

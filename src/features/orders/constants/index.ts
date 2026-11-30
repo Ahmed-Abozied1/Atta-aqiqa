@@ -16,6 +16,7 @@ export const INTENT_LABELS: Record<string, string> = {
   NAZR: 'ندر',
   ADHIYA: 'أضحية',
   KAFFARA: 'كفارة بمين',
+  BUY: 'شراء',
   SLAUGHTERED: 'مذبوح',
   ALIVE: 'صاحي',
   VOW: 'نذر',

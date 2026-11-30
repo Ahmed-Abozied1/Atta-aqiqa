@@ -8,13 +8,11 @@ import { FormCheckbox } from "@/components/common/FormCheckbox";
 import { AppButton } from "@/components/common/AppButton";
 import { loginSchema, LoginFormData } from "../schemas/login.schema";
 import { useLogin } from "../hooks/useLogin";
-import { ResendVerificationButton } from "../components/ResendVerificationButton";
 import { LoginFormProps } from "../types";
 
 const LoginForm = ({ role }: LoginFormProps) => {
   const {
     handleLogin,
-    emailForVerification,
     setView,
     router
   } = useLogin(role);
@@ -28,15 +26,6 @@ const LoginForm = ({ role }: LoginFormProps) => {
 
   return (
     <form onSubmit={handleSubmit(handleLogin)} className="space-y-4 w-full">
-      {emailForVerification && (
-        <div className="p-3 bg-orange-50 border border-orange-200 rounded-md">
-          <p className="text-small-medium text-orange-700 mb-2 text-right">
-            حسابك غير مفعل بعد، يرجى تفعيل الحساب للمتابعة
-          </p>
-          <ResendVerificationButton email={emailForVerification} />
-        </div>
-      )}
-
       <FormInput
         name="email"
         label="البريد الإلكتروني"

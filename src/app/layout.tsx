@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { NextSSRPlugin } from "@uploadthing/react/next-ssr-plugin";
-import { extractRouterConfig } from "uploadthing/server";
-import { ourFileRouter } from "@/app/api/uploadthing/core";
 import { Toaster } from "@/components/ui/sonner";
 import { GlobalModalContainer } from "@/components/common/GlobalModalContainer";
 import { Providers } from "@/components/common/Providers";
@@ -148,7 +145,6 @@ export default function RootLayout({
             </noscript>
           </>
         )}
-        <NextSSRPlugin routerConfig={extractRouterConfig(ourFileRouter)} />
         <Providers>
           <FacebookPixel />
           <GlobalModalContainer />

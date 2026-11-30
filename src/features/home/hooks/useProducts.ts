@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { homeService } from '../services'
+import { useMemo } from 'react'
+import { useAllProducts } from '@/features/products/hooks/useAllProducts'
 import { Product } from '../types'
 
 interface UseProductsReturn {
@@ -9,50 +9,34 @@ interface UseProductsReturn {
   refetch: () => void
 }
 
-const cache = new Map<string, Product[]>()
+const LOCATION_BY_TAB = { inside: 'INSIDE_EGYPT', outside: 'OUTSIDE_EGYPT' } as const
+
+// نفس عدد المنتجات اللي كان الـ API بيرجعه لكل تبويب
+const MAX_PER_TAB = 10
 
 export function useProducts(activeTab: 'inside' | 'outside'): UseProductsReturn {
-  const [products, setProducts] = useState<Product[]>(() => cache.get(activeTab) || [])
-  const [loading, setLoading] = useState(!cache.has(activeTab))
-  const [error, setError] = useState<Error | null>(null)
-  const activeTabRef = useRef(activeTab)
+  // قراءة واحدة لكل المنتجات (متكاشة) والفلترة على الكلاينت
+  const { data, isPending, error, refetch } = useAllProducts()
 
-  const fetchProducts = useCallback(async (tab: 'inside' | 'outside', force = false) => {
-    if (!force && cache.has(tab)) {
-      setProducts(cache.get(tab)!)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await homeService.fetchProducts(tab)
-      const result = data || []
-      cache.set(tab, result)
-      if (activeTabRef.current === tab) {
-        setProducts(result)
-      }
-    } catch (err) {
-      if (activeTabRef.current === tab) {
-        setError(err as Error)
-        setProducts([])
-      }
-    } finally {
-      if (activeTabRef.current === tab) {
-        setLoading(false)
-      }
-    }
-  }, [])
+  const products = useMemo<Product[]>(() => {
+    if (!data) return []
+    return data
+      .filter((p) => p.location === LOCATION_BY_TAB[activeTab])
+      .slice(0, MAX_PER_TAB)
+      .map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        description: p.description,
+        price: p.price,
+        imageUrl: p.imageUrl ?? undefined,
+        location: p.location,
+        beneficiaries: p.beneficiaries,
+        reviewsCount: p.reviewsCount,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      }))
+  }, [data, activeTab])
 
-  useEffect(() => {
-    activeTabRef.current = activeTab
-    if (cache.has(activeTab)) {
-      setProducts(cache.get(activeTab)!)
-      setLoading(false)
-    } else {
-      fetchProducts(activeTab)
-    }
-  }, [activeTab, fetchProducts])
-
-  return { products, loading, error, refetch: () => fetchProducts(activeTab, true) }
+  return { products, loading: isPending, error: error ?? null, refetch: () => void refetch() }
 }

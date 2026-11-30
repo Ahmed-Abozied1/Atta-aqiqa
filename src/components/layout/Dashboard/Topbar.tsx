@@ -8,12 +8,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/lib/auth-client";
+import { signOut } from "@/lib/auth/actions";
 import { ChevronDown } from "lucide-react";
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useProfileStore } from "@/store/profileStore";
 
 interface User {
   id: string;
@@ -25,13 +24,15 @@ interface User {
 
 const Topbar = ({ children, user }: { children?: React.ReactNode; user: User }) => {
   const router = useRouter();
-  const { user: profileUser } = useProfileStore();
-  const displayUser = profileUser || user;
+  // بيانات المستخدم جاية لحظياً من useAuth (onSnapshot) فأي تعديل في البروفايل بيظهر هنا لوحده
+  const displayUser = user;
   
   async function handleSignOut() {
-    const { error } = await authClient.signOut();
-    if (!error) {
-      router.push("/admin/login");
+    try {
+      await signOut();
+      router.replace("/admin/login");
+    } catch (err) {
+      console.error("Sign out failed:", err);
     }
   }
   

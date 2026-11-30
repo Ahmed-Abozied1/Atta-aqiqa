@@ -1,55 +1,40 @@
 import { useState } from "react";
-import { useModalStore } from "@/store/useModalStore";
 import { toast } from "sonner";
-import { AuthService } from "../services/auth.service";
-import { getAuthErrorMessage } from "@/lib/auth-error";
-import { useRouter } from "next/navigation";
-import { useSession } from "@/features/auth/hooks/useAuth";
+import { useModalStore } from "@/store/useModalStore";
+import { auth } from "@/lib/firebase";
+import { authErrorMessage } from "@/lib/auth/actions";
 
 export const useVerification = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { data, setView } = useModalStore();
+  const { setView } = useModalStore();
 
-  const { refetch } = useSession(); // ✅ important
-  const router = useRouter(); // optional but useful
-
-  const verifyOTP = async (otp: string, email?: string) => {
-    const userEmail = email || data?.email;
-
-    if (!userEmail) {
-      setError("البريد الإلكتروني مفقود");
-      return false;
-    }
-
+  /** بعد ما المستخدم يفتح الرابط من بريده — نحدّث حالته ونكمل */
+  const checkVerified = async () => {
     setIsLoading(true);
     setError(null);
 
     try {
-      const { error: verifyError } = await AuthService.verifyEmail(userEmail, otp);
+      await auth.currentUser?.reload();
 
-      if (verifyError) {
-        setError(getAuthErrorMessage(verifyError.code));
-        setIsLoading(false);
+      if (auth.currentUser && !auth.currentUser.emailVerified) {
+        setError("لم يتم تأكيد البريد بعد، افتح الرابط المرسل إلى بريدك ثم حاول مرة أخرى");
         return false;
       }
 
-      // ✅ IMPORTANT FIX
-      await refetch(); // refresh session/user
-      router.refresh(); // refresh server components (Next.js App Router)
-
       toast.success("تم تفعيل الحساب بنجاح");
-
       setView("VERIFICATION_SUCCESS");
-
       return true;
+    } catch (err) {
+      setError(authErrorMessage(err));
+      return false;
     } finally {
       setIsLoading(false);
     }
   };
 
   return {
-    verifyOTP,
+    checkVerified,
     isLoading,
     error,
     setError,

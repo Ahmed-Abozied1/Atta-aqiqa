@@ -11,7 +11,7 @@ export const AccountInfoForm = () => {
     register,
     errors,
     isLoading,
-    isEmailChangePending,
+    isEmailLocked,
     onSubmit,
     onCancel,
   } = useAccountForm();
@@ -45,15 +45,11 @@ export const AccountInfoForm = () => {
             {...register("email")}
             placeholder="أدخل البريد الإلكتروني"
             className="p-3 md:p-4 text-regular-normal text-paragraph border-[1.5px] border-border block h-auto rounded-lg"
-            disabled={isLoading || isEmailChangePending}
+            disabled={isLoading || isEmailLocked}
+            readOnly={isEmailLocked}
           />
           {errors.email && (
             <p className="text-sm text-red-500 mt-1">{errors.email.message}</p>
-          )}
-          {isEmailChangePending && (
-            <p className="text-sm text-primary mt-1">
-              ✓ تم إرسال رابط التأكيد. يرجى التحقق من بريدك الإلكتروني الجديد لتأكيد التغيير.
-            </p>
           )}
         </div>
       </div>
@@ -62,9 +58,9 @@ export const AccountInfoForm = () => {
         <Button
           type="submit"
           className="flex-1 py-3 md:py-3.5 rounded-xl md:rounded-2xl h-12 md:h-14 px-2 md:px-6 text-regular-bold md:text-medium-bold! text-bg bg-primary md:flex-none md:w-fit"
-          disabled={isLoading || isEmailChangePending}
+          disabled={isLoading}
         >
-          {isLoading ? "جاري الحفظ..." : isEmailChangePending ? "في انتظار التأكيد..." : "حفظ"}
+          {isLoading ? "جاري الحفظ..." : "حفظ"}
         </Button>
 
         <Button

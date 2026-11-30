@@ -1,30 +1,22 @@
-import { authClient } from "@/lib/auth-client";
 import { toast } from "sonner";
-import { getAuthErrorMessage } from "@/lib/auth-error";
 import { useModalStore } from "@/store/useModalStore";
+import { requestPasswordReset, authErrorMessage } from "@/lib/auth/actions";
 
-export const useForgotPassword = (role: "ADMIN" | "USER") => {
+// role محفوظ للتوافق — Firebase بيبعت لينك إعادة تعيين واحد للكل
+export const useForgotPassword = (_role: "ADMIN" | "USER") => {
   const { close } = useModalStore();
 
   const handleForgotPassword = async (
     email: string,
     resetForm: () => void
   ) => {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
-
-    const resetPath =
-      role === "ADMIN" ? "/admin/reset-password" : "/";
-
-    const { error } = await authClient.requestPasswordReset({
-      email,
-      redirectTo: `${baseUrl}${resetPath}`,
-    });
-
-    if (error) {
-      toast.error(getAuthErrorMessage(error.code));
+    try {
+      await requestPasswordReset(email);
+    } catch (err) {
+      toast.error(authErrorMessage(err));
       return;
     }
-console.log("Password reset email sent successfully");
+
     toast.success("تم إرسال رابط إعادة تعيين كلمة المرور، تفقد بريدك");
     resetForm();
     close();

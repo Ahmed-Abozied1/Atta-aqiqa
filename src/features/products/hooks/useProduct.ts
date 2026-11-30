@@ -1,47 +1,28 @@
-import { useState, useEffect, useCallback } from "react";
-import { productService } from "../services/product.service";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { getProduct } from "@/lib/db/products";
 import { Product } from "../types/product.types";
 
-const cache = new Map<string, Product>();
-
-export function useProduct(productId: string, initialProduct?: Product | null) {
-  const [product, setProduct] = useState<Product | null>(() => {
-    if (initialProduct && !cache.has(productId)) {
-      cache.set(productId, initialProduct);
-    }
-    return cache.get(productId) ?? null;
+/**
+ * المنتج بالـ id أو الـ slug.
+ * بيانات الـ build (initialProduct) بتظهر فوراً وبعدين بتتحدث مرة من Firestore (السعر ممكن يكون اتغير)
+ */
+export function useProduct(idOrSlug: string | null, initialProduct?: Product | null) {
+  const query = useQuery({
+    queryKey: ["product", idOrSlug],
+    queryFn: () => getProduct(idOrSlug!),
+    enabled: !!idOrSlug,
+    initialData: initialProduct ?? undefined,
+    // بيانات الـ build تعتبر قديمة → تحديث واحد على الكلاينت
+    initialDataUpdatedAt: 0,
+    staleTime: 5 * 60 * 1000,
   });
-  const [loading, setLoading] = useState(!cache.has(productId));
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchProduct = useCallback(async (force = false) => {
-    if (!productId) return;
-    if (!force && cache.has(productId)) {
-      setProduct(cache.get(productId)!);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await productService.getProduct(productId);
-      cache.set(productId, data);
-      setProduct(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-    } finally {
-      setLoading(false);
-    }
-  }, [productId]);
-
-  useEffect(() => {
-    if (cache.has(productId)) {
-      setProduct(cache.get(productId)!);
-      setLoading(false);
-    } else {
-      fetchProduct();
-    }
-  }, [productId, fetchProduct]);
-
-  return { product, loading, error, refetch: () => fetchProduct(true) };
+  return {
+    product: query.data ?? null,
+    loading: query.isPending && !!idOrSlug,
+    error: query.error ? query.error.message : null,
+    refetch: query.refetch,
+  };
 }

@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProfileHeader } from "./ProfileHeader";
-import { useProfileStore } from "@/store/profileStore";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppButton } from "@/components/common/AppButton";
 import { toast } from "sonner";
-import { authClient } from "@/lib/auth-client";
+import { signOut } from "@/lib/auth/actions";
 
 interface ProfileSidebarProps {
   name: string;
@@ -15,28 +15,17 @@ interface ProfileSidebarProps {
 
 export const ProfileSidebar = ({ name }: ProfileSidebarProps) => {
   const router = useRouter();
-  const { user, isLoading } = useProfileStore();
+  const { user, isLoading } = useAuth();
 
- const { setUser } = useProfileStore();
-
-const handleSignOut = async () => {
-  try {
-    const { error } = await authClient.signOut();
-
-    if (!error) {
-      setUser(null); // 👈 مهم جداً
-
+  const handleSignOut = async () => {
+    try {
+      await signOut();
       toast.success("تم تسجيل الخروج بنجاح");
-
       router.push("/");
-      router.refresh(); // 👈 عشان يعمل re-render للصفحة
-    } else {
+    } catch (error) {
       toast.error("حدث خطأ أثناء تسجيل الخروج");
     }
-  } catch (error) {
-    toast.error("حدث خطأ أثناء تسجيل الخروج");
-  }
-};
+  };
 
   if (isLoading && !user) {
     return (

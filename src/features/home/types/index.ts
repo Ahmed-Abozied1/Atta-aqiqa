@@ -14,6 +14,7 @@ export interface Testimonial {
   comment: string;
   name?: string | null;
   image?: string | null;
+  date?: string;
   user?: TestimonialUser;
 }
 
@@ -42,10 +43,9 @@ export interface Product {
   price: number
   imageUrl?: string
   location: 'INSIDE_EGYPT' | 'OUTSIDE_EGYPT'
-  category: string
-  rating: number
+  rating?: number
   reviewsCount: number
-  beneficiaries?: number
+  beneficiaries?: string | number
   stock?: number
   createdAt: string
   updatedAt: string
@@ -55,7 +55,7 @@ export interface ProductCardProps {
   id: string;
   slug?: string | null;
   name: string;
-  beneficiaries?: number;
+  beneficiaries?: string | number;
   price: number;
   rating?: number;
   imageUrl?: string;

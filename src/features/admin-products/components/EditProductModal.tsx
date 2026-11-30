@@ -11,8 +11,10 @@ import { AppButton } from "@/components/common/AppButton";
 import { FormInput } from "@/components/common/FormInput";
 import { FormTextarea } from "@/components/common/FormTextarea";
 import { FormSelect } from "@/components/common/FormSelect";
-import { UploadDropzone } from "@/lib/uploadthing";
+import { ImageDropzone } from "./ImageUpload";
 import { IntentMultiSelect } from "./IntentMultiSelect";
+import { updateProduct } from "@/lib/db/products";
+import type { IntentType } from "@/lib/db/types";
 import type { Resolver } from "react-hook-form";
 
 interface EditProductModalProps {
@@ -67,28 +69,19 @@ export function EditProductModal({ data }: EditProductModalProps) {
     try {
       setIsSubmitting(true);
 
-      const response = await fetch(`/api/products/${data.product.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.name,
-          description: formData.description,
-          price: Number(formData.price),
-          location: formData.location,
-          beneficiaries: formData.beneficiaries,
-          intents: selectedIntents,
-          imageUrl: imageUrl || null,
-        }),
+      await updateProduct(data.product.id, {
+        name: formData.name,
+        description: formData.description,
+        price: Number(formData.price),
+        location: formData.location,
+        beneficiaries: formData.beneficiaries,
+        intents: selectedIntents as IntentType[],
+        imageUrl: imageUrl || null,
       });
 
-      if (response.ok) {
-        toast.success("تم تحديث المنتج بنجاح");
-        data.onSuccess?.();
-        close();
-      } else {
-        const body = await response.json().catch(() => ({}));
-        toast.error(body?.error || "فشل تحديث المنتج");
-      }
+      toast.success("تم تحديث المنتج بنجاح");
+      data.onSuccess?.();
+      close();
     } catch {
       toast.error("حدث خطأ، تحقق من اتصالك وحاول مرة أخرى");
     } finally {
@@ -186,22 +179,11 @@ export function EditProductModal({ data }: EditProductModalProps) {
           )}
 
           <div className="border-2 border-dashed border-border rounded-lg p-4 hover:border-primary transition-colors flex-1">
-            <UploadDropzone
-              endpoint="productImage"
-              onClientUploadComplete={(res) => {
-                if (res?.[0]?.url) {
-                  setImageUrl(res[0].url);
-                  setValue("imageUrl", res[0].url);
-                }
-              }}
-              onUploadError={(error) => {
-                console.error("Upload error:", error);
-              }}
-              appearance={{
-                container: "border-0 p-0",
-                button: "bg-primary text-white rounded-lg px-4 py-2 text-sm",
-                label: "text-paragraph text-sm",
-                allowedContent: "text-paragraph text-xs",
+            <ImageDropzone
+              onUploadingChange={setUploading}
+              onUploaded={(url) => {
+                setImageUrl(url);
+                setValue("imageUrl", url);
               }}
             />
           </div>

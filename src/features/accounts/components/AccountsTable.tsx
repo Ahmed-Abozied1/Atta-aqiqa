@@ -11,8 +11,73 @@ import {
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { User } from "../types/accounts.types";
+import { User, UserRole } from "../types/accounts.types";
 import { formatUserDate, getRoleLabel } from "../utils/accounts.utils";
+import { ROLE_LABELS } from "../constants/accounts.constants";
+import { useAuth } from "@/lib/auth/AuthProvider";
+
+function RoleSelect({
+  user,
+  disabled,
+  onChange,
+}: {
+  user: User;
+  disabled: boolean;
+  onChange: (role: UserRole) => void;
+}) {
+  return (
+    <select
+      value={user.role}
+      disabled={disabled}
+      onChange={(e) => {
+        const role = e.target.value as UserRole;
+        if (role === user.role) return;
+        if (confirm(`تغيير دور «${user.name}» إلى «${getRoleLabel(role)}»؟`)) onChange(role);
+        else e.target.value = user.role;
+      }}
+      className="h-9 rounded-full border border-border bg-primary/10 text-primary text-xs font-bold px-3 disabled:opacity-50 cursor-pointer"
+      aria-label="الدور"
+    >
+      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+        <option key={r} value={r}>
+          {ROLE_LABELS[r]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ActiveToggle({
+  user,
+  disabled,
+  onToggle,
+}: {
+  user: User;
+  disabled: boolean;
+  onToggle: (isActive: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        const next = !user.isActive;
+        const msg = next
+          ? `تفعيل حساب «${user.name}»؟`
+          : `إيقاف حساب «${user.name}»؟\nمش هيقدر يستخدم الحساب لحد ما تفعّله تاني (حذف الحسابات نهائياً مش متاح من لوحة التحكم).`;
+        if (confirm(msg)) onToggle(next);
+      }}
+      className={cn(
+        "h-9 px-3 rounded-lg border text-xs font-bold disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap",
+        user.isActive
+          ? "border-red-200 text-red-500 hover:bg-red-50"
+          : "border-success/40 text-success hover:bg-success/10"
+      )}
+    >
+      {user.isActive ? "إيقاف الحساب" : "تفعيل"}
+    </button>
+  );
+}
 
 interface AccountsTableProps {
   users: User[];
@@ -20,8 +85,11 @@ interface AccountsTableProps {
   currentPage: number;
   itemsPerPage: number;
   isTeam?: boolean;
+  busyId?: string | null;
   onSelectAll: (checked: boolean) => void;
   onSelectRow: (id: string, checked: boolean) => void;
+  onChangeRole?: (id: string, role: UserRole) => void;
+  onToggleActive?: (id: string, isActive: boolean) => void;
 }
 
 export function AccountsTable({
@@ -30,9 +98,17 @@ export function AccountsTable({
   currentPage,
   itemsPerPage,
   isTeam = false,
+  busyId,
   onSelectAll,
   onSelectRow,
+  onChangeRole,
+  onToggleActive,
 }: AccountsTableProps) {
+  const { user: me } = useAuth();
+  // الأدمن ما يغيرش دوره أو يوقف حسابه بنفسه (عشان ما يقفلش على نفسه)
+  void isTeam;
+  const isLocked = (u: User) => u.id === me?.id || busyId === u.id;
+
   const handleSelectAll = useCallback(
     (checked: boolean | string) => {
       onSelectAll(checked === true);
@@ -78,13 +154,16 @@ export function AccountsTable({
                 رقم الهاتف
               </TableHead>
               <TableHead className="py-4.75 text-title text-center font-bold">
-                {isTeam ? "الدور" : "عدد الحجوزات"}
+                الدور
               </TableHead>
               <TableHead className="py-4.75 text-title text-center font-bold">
                 الحالة
               </TableHead>
               <TableHead className="py-4.75 text-title text-center font-bold">
                 تاريخ التسجيل
+              </TableHead>
+              <TableHead className="py-4.75 text-title text-center font-bold">
+                الإجراءات
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -112,13 +191,11 @@ export function AccountsTable({
                 <TableCell className="ltr">{user.email}</TableCell>
                 <TableCell>{user.phone || "-"}</TableCell>
                 <TableCell>
-                  {isTeam ? (
-                    <span className="px-4 py-2 rounded-full text-xs font-bold bg-primary/10 text-primary">
-                      {getRoleLabel(user.role)}
-                    </span>
-                  ) : (
-                    user._count?.orders || 0
-                  )}
+                  <RoleSelect
+                    user={user}
+                    disabled={isLocked(user) || !onChangeRole}
+                    onChange={(role) => onChangeRole?.(user.id, role)}
+                  />
                 </TableCell>
                 <TableCell>
                   <span
@@ -133,6 +210,13 @@ export function AccountsTable({
                   </span>
                 </TableCell>
                 <TableCell>{formatUserDate(user.createdAt)}</TableCell>
+                <TableCell>
+                  <ActiveToggle
+                    user={user}
+                    disabled={isLocked(user) || !onToggleActive}
+                    onToggle={(v) => onToggleActive?.(user.id, v)}
+                  />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -186,11 +270,13 @@ export function AccountsTable({
 
               <div className="flex gap-2 items-center flex-wrap">
                 <span className="text-small-bold text-title">
-                  {isTeam ? "الدور" : "عدد الحجوزات"}
+                  الدور
                 </span>
-                <span className="text-small-normal text-paragraph">
-                  {isTeam ? getRoleLabel(user.role) : user._count?.orders || 0}
-                </span>
+                <RoleSelect
+                  user={user}
+                  disabled={isLocked(user) || !onChangeRole}
+                  onChange={(role) => onChangeRole?.(user.id, role)}
+                />
               </div>
 
               <div className="flex gap-2 items-center flex-wrap">
@@ -216,6 +302,14 @@ export function AccountsTable({
                 <span className="text-small-normal text-paragraph">
                   {formatUserDate(user.createdAt)}
                 </span>
+              </div>
+
+              <div className="flex gap-2 items-center flex-wrap pb-2">
+                <ActiveToggle
+                  user={user}
+                  disabled={isLocked(user) || !onToggleActive}
+                  onToggle={(v) => onToggleActive?.(user.id, v)}
+                />
               </div>
             </div>
           </div>

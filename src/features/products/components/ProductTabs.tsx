@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ProductDescription } from "./ProductDescription";
 import { ProductReviews } from "./ProductReviews";
 import { ProductDocumentation } from "./ProductDocumentation";
 import { ProductFAQ } from "./ProductFAQ";
-import { useProduct } from "../hooks/useProduct";
+import { Product } from "../types/product.types";
 
 const TABS = [
   { id: "about", label: "نبذة" },
@@ -26,14 +26,11 @@ const getTabs = (location?: string) => {
 };
 
 interface ProductTabsProps {
-  productId: string;
+  product: Product;
 }
 
-export const ProductTabs = ({ productId }: ProductTabsProps) => {
+export const ProductTabs = ({ product }: ProductTabsProps) => {
   const [activeTab, setActiveTab] = useState("about");
-  const { product, loading } = useProduct(productId);
-
-  if (loading) return null;
 
   const tabs = getTabs(product?.location);
 
@@ -59,7 +56,7 @@ export const ProductTabs = ({ productId }: ProductTabsProps) => {
 
       <div>
         {activeTab === "about" && <ProductDescription location={product?.location}/>}
-        {activeTab === "reviews" && <ProductReviews productId={productId} />}
+        {activeTab === "reviews" && <ProductReviews productId={product.id} productName={product.name} />}
         {activeTab === "documentation" && <ProductDocumentation />}
         {activeTab === "faq" && <ProductFAQ />}
       </div>

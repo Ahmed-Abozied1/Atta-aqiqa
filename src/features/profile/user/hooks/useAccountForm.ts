@@ -7,8 +7,7 @@ import { toast } from "sonner";
 import { accountFormSchema } from "../schemas/profile.schema";
 import { AccountFormData } from "../types/profile.types";
 import { useProfile } from "./useProfile";
-import { useProfileStore } from "@/store/profileStore";
-import { profileService } from "@/features/common/profile.service";
+import { profileService } from "../services/profile.service";
 
 const COUNTRY_CODES = [
   "+20",
@@ -41,8 +40,7 @@ export const formatPhone = (phone: {
 };
 
 export const useAccountForm = () => {
-  const { user, refetch } = useProfile();
-  const { updateUser } = useProfileStore();
+  const { user } = useProfile();
 
   const [isLoading, setIsLoading] = useState(false);
   const [isEmailChangePending, setIsEmailChangePending] =
@@ -81,28 +79,13 @@ export const useAccountForm = () => {
     setIsLoading(true);
 
     try {
-      const payload = {
-        ...data,
+      // الإيميل للعرض فقط ومش بيتبعت
+      await profileService.updateAccountInfo({
+        name: data.name,
         phone: formatPhone(data.phone),
-      };
+      });
 
-      await profileService.updateAccountInfo(
-        payload,
-        user?.email
-      );
-
-      if (data.email !== user?.email) {
-        setIsEmailChangePending(true);
-        toast.success("تم إرسال رابط تأكيد البريد");
-      } else {
-        updateUser({
-          name: data.name,
-          phone: payload.phone,
-        });
-
-        toast.success("تم تحديث البيانات بنجاح");
-        await refetch();
-      }
+      toast.success("تم تحديث البيانات بنجاح");
     } catch (error: any) {
       toast.error(error.message || "حدث خطأ");
     } finally {

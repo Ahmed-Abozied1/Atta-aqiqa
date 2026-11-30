@@ -5,7 +5,7 @@ export const ForgotPasswordContent = () => {
         return (
                 <AdminAuthLayout
                         title="نسيت كلمة المرور؟"
-                        description="أدخل بريدك الإلكتروني المسجل وسنرسل لك رمز تحقق لإعادة تعيين كلمة المرور." >
+                        description="أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة المرور." >
                         <ForgotPasswordForm role="ADMIN"/>
                 </AdminAuthLayout>
         )

@@ -1,37 +1,22 @@
 // features/dashboard/hooks/useDashboard.ts
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { DashboardStatistics } from "../types/dashboard.types"
-import { dashboardService } from "../services/dashboard.service"
+import { useQuery } from "@tanstack/react-query"
+import { fetchDashboardStats } from "../services/dashboard.service"
 
+/** الأرقام الإجمالية (count queries رخيصة) — كاش 10 دقايق */
 export function useDashboard() {
-  const [stats, setStats] = useState<DashboardStatistics | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const fetchStats = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      const data = await dashboardService.getStats()
-      setStats(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch stats")
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchStats()
-  }, [fetchStats])
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["admin", "dashboard-stats"],
+    queryFn: fetchDashboardStats,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  })
 
   return {
-    stats,
+    stats: data ?? null,
     isLoading,
-    error,
-    refetch: fetchStats,
+    error: error ? (error instanceof Error ? error.message : "Failed to fetch stats") : null,
+    refetch,
   }
 }

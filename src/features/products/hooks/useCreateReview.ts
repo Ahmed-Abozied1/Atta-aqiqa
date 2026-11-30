@@ -1,73 +1,47 @@
 import { useState } from "react";
-import { productService } from "../services/product.service";
-import { Review } from "../types/product.types";
 import { toast } from "sonner";
-import { useModalStore } from "@/store/useModalStore";
-import { useSession } from "@/features/auth/hooks/useAuth";
+import { createReview as createReviewDoc } from "@/lib/db/reviews";
+
+interface CreateReviewArgs {
+  productId: string;
+  productName?: string | null;
+  rating: number;
+  comment: string;
+  /** اسم الضيف (لو مش مسجّل دخول) */
+  guestName?: string;
+}
 
 export function useCreateReview(onSuccess?: () => void) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { open } = useModalStore();
-  const { data: session, isLoading } = useSession();
-  const createReview = async (
-    productId: string,
-    rating: number,
-    comment: string
-  ): Promise<Review | null> => {
+  const createReview = async ({ productId, productName, rating, comment, guestName }: CreateReviewArgs): Promise<string | null> => {
     setError(null);
-
-    if (isLoading) {
-      toast.error("جاري التحقق من تسجيل الدخول...");
-      return null;
-    }
-
-    const user = session?.data?.user;
-    if (!user) {
-      toast.error("يجب تسجيل الدخول أولاً لتتمكن من إضافة تقييم");
-      open("AUTH");
-      return null;
-    }
-
     setIsSubmitting(true);
 
     try {
-      const result = await productService.createReview(
+      const id = await createReviewDoc({
         productId,
+        productName: productName ?? null,
         rating,
-        comment
-      );
+        comment,
+        ...(guestName ? { name: guestName } : {}),
+      });
 
-      if (!result) {
-        const msg = "حدث خطأ غير متوقع أثناء إضافة التقييم";
-        setError(msg);
-        toast.error(msg);
-        return null;
-      }
-
-      toast.success("تم إضافة تقييمك بنجاح");
+      // التقييم بيظهر بعد موافقة الإدارة
+      toast.success("تم إرسال تقييمك بنجاح، وسيظهر بعد مراجعته من الإدارة");
       onSuccess?.();
-
-      return result;
-    } catch (err: any) {
-      const errorMessage =
-        err?.response?.data?.message ||
-        err?.message ||
-        "فشل في إضافة التقييم";
-
+      return id;
+    } catch (err) {
+      console.error("Error creating review:", err);
+      const errorMessage = "فشل في إضافة التقييم";
       setError(errorMessage);
       toast.error(errorMessage);
-
       return null;
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return {
-    createReview,
-    isSubmitting,
-    error,
-  };
+  return { createReview, isSubmitting, error };
 }

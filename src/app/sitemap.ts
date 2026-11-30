@@ -1,16 +1,16 @@
 import type { MetadataRoute } from "next";
-import prisma from "@/lib/prisma";
+import { fetchProductsAtBuild } from "@/lib/db/build";
+
+export const dynamic = "force-static";
 
 const BASE_URL = "https://www.ataa-aqiqa.com";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = await prisma.product.findMany({
-    select: { slug: true, id: true, updatedAt: true },
-  });
+  const products = await fetchProductsAtBuild();
 
   const productUrls: MetadataRoute.Sitemap = products.map((p) => ({
     url: `${BASE_URL}/product/${encodeURIComponent(p.slug ?? p.id)}`,
-    lastModified: p.updatedAt,
+    lastModified: p.updatedAt ? new Date(p.updatedAt) : new Date(),
     changeFrequency: "weekly",
     priority: 0.8,
   }));

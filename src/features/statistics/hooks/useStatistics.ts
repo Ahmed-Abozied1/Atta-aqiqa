@@ -1,33 +1,46 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { Statistics } from "../types/statistics.types"
+import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { fetchActivity, computeCardData, fetchDashboardStats } from "@/features/dashboard/services/dashboard.service"
+import { Statistics } from "../types/statistics.types"
+
+// نفس مصادر بيانات لوحة التحكم (Firestore) بنفس مفاتيح الكاش — مفيش قراءات زيادة
+async function loadStatistics(): Promise<Statistics> {
+  const [stats, activity] = await Promise.all([fetchDashboardStats(), fetchActivity()])
+  const weekly = computeCardData(activity, "weekly")
+  return {
+    totalUsers: stats.totalUsers,
+    totalOrders: stats.totalOrders,
+    userGrowth: weekly.userGrowth,
+    orderGrowth: weekly.orderGrowth,
+    weeklyUsersData: weekly.weeklyUsers,
+    weeklyOrdersData: weekly.weeklyOrders,
+    productTypesData: weekly.productTypes,
+    averageRating: stats.averageRating,
+    ratingDistribution: { ...stats.ratingDistribution },
+    totalReviews: stats.totalReviews,
+  }
+}
 
 export function useStatistics() {
-  const [stats, setStats] = useState<Statistics | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["admin", "statistics"],
+    queryFn: async () => {
+      try {
+        return await loadStatistics()
+      } catch (err) {
+        toast.error('حدث خطأ في تحميل الإحصائيات')
+        throw err
+      }
+    },
+    staleTime: 10 * 60 * 1000,
+  })
 
-  const fetchStatistics = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await fetch('/api/admin/statistics')
-      if (!response.ok) throw new Error('Failed to fetch statistics')
-      const data = await response.json()
-      setStats(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load statistics')
-      toast.error('حدث خطأ في تحميل الإحصائيات')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchStatistics()
-  }, [fetchStatistics])
-
-  return { stats, loading, error, refetch: fetchStatistics }
+  return {
+    stats: data ?? null,
+    loading: isLoading,
+    error: error ? (error instanceof Error ? error.message : 'Failed to load statistics') : null,
+    refetch,
+  }
 }

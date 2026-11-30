@@ -8,7 +8,6 @@ import { Stats } from "@/features/home/components/Stats";
 import { FAQ } from "@/features/home/components/FAQ";
 import { useProducts } from "../hooks/useProducts";
 import { useTestimonial } from "../hooks/useTestimonial";
-import { Loading } from "@/components/common/Loading";
 
 
 export default function Home() {
@@ -16,10 +15,6 @@ export default function Home() {
   
   const { products, loading: productsLoading, error: productsError, refetch: refetchProducts } = useProducts(activeTab);
   const { testimonials = [], loading: testimonialsLoading, error: testimonialsError, refetch: refetchTestimonials } = useTestimonial();
-
-  if (testimonialsLoading) {
-    return <Loading />;
-  }
 
   const handleTabChange = (value: 'inside' | 'outside') => {
     setActiveTab(value);

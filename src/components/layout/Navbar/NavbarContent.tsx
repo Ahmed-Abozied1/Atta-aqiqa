@@ -1,29 +1,31 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
-import { Session, User } from "@/lib/auth";
+import { useState, useCallback, useEffect, Suspense } from "react";
 import { useResetPasswordToken } from "@/hooks/useResetPasswordToken";
 import { Menu } from "@/components/ui/icons/Menu";
 import { NavbarLogo } from "./NavbarLogo";
 import { NavLinks } from "./NavLinks";
-import { NavbarUser } from "./NavbarUser";
+import { NavbarUser, type NavbarUserData } from "./NavbarUser";
 import { DrawerMenu } from "./DrawerMenu";
 import { usePathname } from "next/navigation";
 
 interface Props {
-  session: { session: Session; user: User } | null;
+  user: NavbarUserData | null;
 }
 
-export const NavbarContent = ({ session }: Props) => {
+// useSearchParams محتاج Suspense في الـ static export
+const ResetPasswordTokenWatcher = () => {
+  useResetPasswordToken();
+  return null;
+};
+
+export const NavbarContent = ({ user }: Props) => {
   const pathname = usePathname();
   const isHome = pathname === "/";
 
-  const user = session?.user || null;
   const [drawer, setDrawer] = useState(false);
   const [active, setActive] = useState("الرئيسية");
   const [scrolled, setScrolled] = useState(false);
-
-  useResetPasswordToken();
 
   const handleLink = useCallback((name: string) => setActive(name), []);
 
@@ -82,6 +84,10 @@ export const NavbarContent = ({ session }: Props) => {
         </div>
 
       </div>
+
+      <Suspense fallback={null}>
+        <ResetPasswordTokenWatcher />
+      </Suspense>
 
       <DrawerMenu
         isOpen={drawer}

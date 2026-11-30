@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AppButton } from "@/components/common/AppButton";
 import { useModalStore } from "@/store/useModalStore";
 import { toast } from "sonner";
+import { deleteProduct } from "@/lib/db/products";
 
 interface DeleteProductModalProps {
   data: {
@@ -22,11 +23,7 @@ export const DeleteProductModal = ({ data }: DeleteProductModalProps) => {
     try {
       setLoading(true);
 
-      const res = await fetch(`/api/products/${productId}`, {
-        method: "DELETE",
-      });
-
-      if (!res.ok) throw new Error("Failed to delete");
+      await deleteProduct(productId);
 
       toast.success("تم حذف المنتج بنجاح");
       close();

@@ -1,32 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { HERO_CONTENT } from "@/features/home/constants/hero-data";
 import { AppButton } from "@/components/common/AppButton";
+import { useAllProducts } from "@/features/products/hooks/useAllProducts";
 
 export const HeroContent = () => {
-    const [firstProductId, setFirstProductId] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const fetchFirstProduct = async () => {
-            try {
-                const response = await fetch("/api/products/first");
-                const data = await response.json();
-                
-                if (data.id) {
-                    setFirstProductId(data.id);
-                }
-            } catch (error) {
-                console.error("Failed to fetch first product:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchFirstProduct();
-    }, []);
+    // أحدث منتج خارج مصر (القائمة مرتبة بالأحدث) — من نفس كاش قائمة المنتجات
+    const { data: products, isPending: loading } = useAllProducts();
+    const firstProduct = products?.find((p) => p.location === "OUTSIDE_EGYPT");
+    // الـ slug عشان يفتح الصفحة المبنية مسبقاً
+    const firstProductId = firstProduct ? firstProduct.slug ?? firstProduct.id : null;
 
     if (loading) {
         return (

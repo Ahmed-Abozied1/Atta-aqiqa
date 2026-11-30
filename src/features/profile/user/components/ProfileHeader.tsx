@@ -2,7 +2,6 @@
 
 import { useProfile } from "../hooks/useProfile";
 import ProfileImageUpload from "./ProfileImageUpload";
-import { useProfileStore } from "@/store/profileStore";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface ProfileHeaderProps {
@@ -10,8 +9,7 @@ interface ProfileHeaderProps {
 }
 
 export const ProfileHeader = ({ name }: ProfileHeaderProps) => {
-  const { isImageUpdating, handleImageUpload, handleImageDelete } = useProfile();
-  const { user, isLoading } = useProfileStore();
+  const { user, isLoading, isImageUpdating, handleImageUpload, handleImageDelete } = useProfile();
 
   const loading = isLoading || !user;
 

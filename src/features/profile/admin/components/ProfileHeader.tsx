@@ -3,12 +3,10 @@
 import { Camera, Trash2 } from "lucide-react";
 import ProfileImageUpload from "./ProfileImageUpload";
 import { useProfile } from "../hooks/useProfile";
-import { useProfileStore } from "@/store/profileStore";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const ProfileHeader = () => {
-  const { isImageUpdating, handleImageUpload, handleImageDelete } = useProfile();
-  const { user, isLoading } = useProfileStore();
+  const { user, isLoading, isImageUpdating, handleImageUpload, handleImageDelete } = useProfile();
 
   const loading = isLoading || !user;
 
@@ -37,7 +35,7 @@ export const ProfileHeader = () => {
                 {user.name}
               </h3>
               <p className="text-regular-normal md:text-large-normal text-paragraph">
-                {user.role === "ADMIN" ? "الأدمن" : ""}
+                {user.role === "ADMIN" ? "الأدمن" : user.role === "STAFF" ? "موظف الطلبات" : ""}
               </p>
             </>
           )}

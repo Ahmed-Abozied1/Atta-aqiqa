@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import { SkeletonTable } from "@/components/common/SkeletonTable"
 import { ACCOUNTS_TABS } from "../constants/accounts.constants"
 import { cn } from "@/lib/utils"
+import { AddTeamMemberDialog } from "./AddTeamMemberDialog"
 
 export default function AccountsManagement() {
   const {
@@ -26,6 +27,10 @@ export default function AccountsManagement() {
     resetFilters,
     updateFilter,
     setCurrentPage,
+    busyId,
+    changeRole,
+    toggleActive,
+    addTeamMember,
   } = useAccounts()
 
   const handleExport = () => {
@@ -78,6 +83,7 @@ export default function AccountsManagement() {
             <Download className="size-5 md:size-6" />
             <span>تحميل</span>
           </Button>
+          {filters.role === 'team' && <AddTeamMemberDialog onSubmit={addTeamMember} />}
         </div>
 
         {isLoading ? (
@@ -90,8 +96,11 @@ export default function AccountsManagement() {
               currentPage={currentPage}
               itemsPerPage={itemsPerPage}
               isTeam={filters.role === 'team'}
+              busyId={busyId}
               onSelectAll={handleSelectAll}
               onSelectRow={handleSelectRow}
+              onChangeRole={changeRole}
+              onToggleActive={toggleActive}
             />
           </div>)
         }

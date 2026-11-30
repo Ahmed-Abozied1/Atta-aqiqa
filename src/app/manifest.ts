@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+export const dynamic = "force-static";
+
 // مطلوب عشان الآيفون يسمح بالإشعارات (لازم الموقع يتضاف للشاشة الرئيسية)
 export default function manifest(): MetadataRoute.Manifest {
   return {

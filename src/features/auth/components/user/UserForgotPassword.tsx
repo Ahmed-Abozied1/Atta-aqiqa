@@ -8,7 +8,7 @@ export const UserForgotPassword = () => {
           نسيت كلمة المرور؟
         </h1>
         <p className="text-regular-normal md:text-large-normal text-paragraph text-center">
-          أدخل بريدك الإلكتروني المسجل وسنرسل لك رمز تحقق لإعادة تعيين كلمة المرور.
+          أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.
         </p>
       </div>
       <ForgotPasswordForm role="USER" />

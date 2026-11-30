@@ -4,7 +4,7 @@ import { Star, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useSession } from "@/features/auth/hooks/useAuth";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useModalStore } from "@/store/useModalStore";
 import { AppButton } from "@/components/common/AppButton";
 import { useCreateReview } from "../hooks/useCreateReview";
@@ -12,6 +12,7 @@ import { useCreateReview } from "../hooks/useCreateReview";
 interface ReviewModalProps {
   data?: {
     productId: string;
+    productName?: string;
     onSuccess?: () => void;
   };
 }
@@ -20,13 +21,16 @@ export const ReviewModal = ({ data }: ReviewModalProps) => {
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState("");
-  const { data: session } = useSession();
+  const [guestName, setGuestName] = useState("");
+  const { firebaseUser, isLoading: authLoading } = useAuth();
+  const isGuest = !authLoading && !firebaseUser;
   const { close } = useModalStore();
   const { createReview, isSubmitting } = useCreateReview(() => {
     data?.onSuccess?.();
     close();
     setRating(0);
     setComment("");
+    setGuestName("");
   });
   
   const productId = data?.productId;
@@ -42,9 +46,13 @@ export const ReviewModal = ({ data }: ReviewModalProps) => {
       return;
     }
 
-    if (!session) {
-      toast.error("يرجى تسجيل الدخول أولاً");
-      close();
+    if (authLoading) {
+      toast.error("جاري التحقق من تسجيل الدخول...");
+      return;
+    }
+
+    if (isGuest && guestName.trim().length < 2) {
+      toast.error("يرجى كتابة اسمك");
       return;
     }
 
@@ -53,7 +61,13 @@ export const ReviewModal = ({ data }: ReviewModalProps) => {
       return;
     }
 
-    await createReview(productId, rating, comment);
+    await createReview({
+      productId,
+      productName: data?.productName,
+      rating,
+      comment,
+      guestName: isGuest ? guestName.trim() : undefined,
+    });
   };
 
   return (
@@ -62,6 +76,9 @@ export const ReviewModal = ({ data }: ReviewModalProps) => {
         <h3 className="heading-6-bold md:heading-4-bold text-title items-start mt-2 md:mt-0">قيّم تجربتك</h3>
         <p className="text-paragraph text-regular-normal md:text-large-normal">
           شارك رأيك وساعد الآخرين في اختيار الخدمة الأفضل
+        </p>
+        <p className="text-paragraph text-small-normal">
+          سيظهر تقييمك بعد مراجعته من الإدارة
         </p>
       </div>
 
@@ -89,11 +106,24 @@ export const ReviewModal = ({ data }: ReviewModalProps) => {
             </button>
           ))}
         </div>
+        {isGuest && (
+          <div className="mb-4">
+            <label className="text-medium-medium text-title mb-2 block">الاسم</label>
+            <input
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              maxLength={80}
+              placeholder="اكتب اسمك"
+              className="w-full p-3 md:p-4 text-regular-normal text-paragraph rounded-lg border-[1.5px] border-border outline-none focus:border-primary transition-colors"
+            />
+          </div>
+        )}
         <div>
           <label className="text-medium-medium text-title mb-2 block">اكتب رأيك</label>
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
+            maxLength={2000}
             placeholder="مشاركة رأيك يساعدنا على تحسين التجربة"
             className="w-full min-h-24 p-3 md:p-4 text-regular-normal text-paragraph rounded-lg border-[1.5px] border-border outline-none resize-none focus:border-primary transition-colors"
           />

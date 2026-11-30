@@ -6,7 +6,6 @@ import { useModalStore } from "@/store/useModalStore";
 import { AppButton } from "@/components/common/AppButton";
 import { AppBreadcrumb } from "@/components/common/AppBreadcrumb";
 import { useState, useEffect } from "react";
-import { useProduct } from "../hooks/useProduct";
 import { INTENT_LABELS } from "../constants";
 import { Star } from "@/components/ui/icons/Star";
 import { ProductQuantity } from "@/components/common/ProductQuantity";
@@ -45,7 +44,7 @@ export const ProductOverview = ({ product }: ProductOverviewProps) => {
     }
   }, [product, productIntents]);
 
-  const ratingValue = typeof product?.rating === "number" ? product.rating : 0;
+  const ratingValue = typeof product?.averageRating === "number" ? product.averageRating : 0;
 
   const getButtonText = () => {
     if (!selectedIntention) return "احجز الآن";

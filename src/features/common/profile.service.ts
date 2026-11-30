@@ -1,58 +1,55 @@
-// features/profile/services/profile.service.ts
-import { authClient } from '@/lib/auth-client';
+// features/common/profile.service.ts — بيانات المستخدم الحالي (Firebase)
+import { auth } from "@/lib/firebase";
+import { updateMyProfile } from "@/lib/db/users";
+import { changePassword as fbChangePassword, authErrorMessage } from "@/lib/auth/actions";
 
-// features/profile/types/profile.types.ts
- interface AccountFormData {
+interface AccountFormData {
   name: string;
   email: string;
-  phone?: string;
-  image?: string;
+  phone?: string | null;
+  image?: string | null;
 }
 
-
-
- interface PasswordFormData {
+interface PasswordFormData {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
 }
 
 export type AdminPasswordFormData = PasswordFormData;
+
+const currentUid = () => {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error("يجب تسجيل الدخول أولاً");
+  return uid;
+};
+
 export const profileService = {
   async updateAccountInfo(data: AccountFormData, currentEmail?: string) {
-    if (data.email !== currentEmail) {
-      const { error } = await authClient.changeEmail({
-        newEmail: data.email,
-      });
-      if (error) throw new Error(error.message);
+    if (currentEmail && data.email.trim().toLowerCase() !== currentEmail.toLowerCase()) {
+      throw new Error("تغيير البريد الإلكتروني غير متاح حالياً");
     }
 
-    const { error } = await authClient.updateUser({
-      name: data.name,
-      image: data.image,
-    });
-    if (error) throw new Error(error.message);
+    const updates: { name: string; phone?: string | null; image?: string | null } = { name: data.name };
+    if (data.phone !== undefined) updates.phone = data.phone || null;
+    if (data.image !== undefined) updates.image = data.image || null;
+
+    await updateMyProfile(currentUid(), updates);
   },
 
   async updateProfileImage(imageUrl: string) {
-    const { error } = await authClient.updateUser({
-      image: imageUrl,
-    });
-    if (error) throw new Error(error.message);
+    await updateMyProfile(currentUid(), { image: imageUrl });
   },
 
   async deleteProfileImage() {
-    const { error } = await authClient.updateUser({
-      image: null,
-    });
-    if (error) throw new Error(error.message);
+    await updateMyProfile(currentUid(), { image: null });
   },
 
   async changePassword(data: PasswordFormData) {
-    const { error } = await authClient.changePassword({
-      currentPassword: data.currentPassword,
-      newPassword: data.newPassword,
-    });
-    if (error) throw new Error(error.message);
+    try {
+      await fbChangePassword(data.currentPassword, data.newPassword);
+    } catch (err) {
+      throw new Error(authErrorMessage(err));
+    }
   },
 };

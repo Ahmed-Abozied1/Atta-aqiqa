@@ -1,40 +1,28 @@
 // features/dashboard/hooks/useCardData.ts
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { Period, WeeklyDataPoint, ProductTypesData } from "../types/dashboard.types"
-import { dashboardService } from "../services/dashboard.service"
+import { useState, useCallback, useMemo } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { Period } from "../types/dashboard.types"
+import { fetchActivity, computeCardData } from "../services/dashboard.service"
 
 export type ReturnType_useCardData = ReturnType<typeof useCardData>
 
+/**
+ * بيانات الرسوم البيانية: جلبة واحدة لطلبات ومستخدمين آخر سنة (كاش 15 دقيقة)
+ * وتغيير الفترة (أسبوعي/شهري/سنوي) بيتحسب على الجهاز من غير قراءات جديدة
+ */
 export function useCardData(initialPeriod: Period = "weekly") {
   const [period, setPeriod] = useState<Period>(initialPeriod)
-  const [usersData, setUsersData] = useState<WeeklyDataPoint[]>([])
-  const [ordersData, setOrdersData] = useState<WeeklyDataPoint[]>([])
-  const [productsData, setProductsData] = useState<ProductTypesData[]>([])
-  const [userGrowth, setUserGrowth] = useState(0)
-  const [orderGrowth, setOrderGrowth] = useState(0)
-  const [isLoading, setIsLoading] = useState(false)
 
-  const fetchCardData = useCallback(async (selectedPeriod: Period) => {
-    setIsLoading(true)
-    try {
-      const data = await dashboardService.getCardData(selectedPeriod)
-      setUsersData(data.weeklyUsers)
-      setOrdersData(data.weeklyOrders)
-      setProductsData(data.productTypes)
-      setUserGrowth(data.userGrowth)
-      setOrderGrowth(data.orderGrowth)
-    } catch (error) {
-      console.error("Failed to fetch card data:", error)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "dashboard-activity"],
+    queryFn: fetchActivity,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+  })
 
-  useEffect(() => {
-    fetchCardData(period)
-  }, [period, fetchCardData])
+  const card = useMemo(() => (data ? computeCardData(data, period) : null), [data, period])
 
   const changePeriod = useCallback((newPeriod: Period) => {
     setPeriod(newPeriod)
@@ -42,11 +30,11 @@ export function useCardData(initialPeriod: Period = "weekly") {
 
   return {
     period,
-    usersData,
-    ordersData,
-    productsData,
-    userGrowth,
-    orderGrowth,
+    usersData: card?.weeklyUsers ?? [],
+    ordersData: card?.weeklyOrders ?? [],
+    productsData: card?.productTypes ?? [],
+    userGrowth: card?.userGrowth ?? 0,
+    orderGrowth: card?.orderGrowth ?? 0,
     isLoading,
     changePeriod,
   }

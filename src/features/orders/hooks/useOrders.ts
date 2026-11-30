@@ -1,8 +1,18 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { Order, OrdersFilters, PaginatedOrders } from '../types/orders.types';
-import { ordersService } from '../services/orders.service';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
+import {
+  subscribeOrders,
+  updateOrderStatus as dbUpdateOrderStatus,
+  setOrderArchived,
+  deleteOrder as dbDeleteOrder,
+} from '@/lib/db/orders';
+import type { OrderDoc, OrderStatus } from '@/lib/db/types';
+import { Order, OrdersFilters } from '../types/orders.types';
 import { ITEMS_PER_PAGE } from '../constants';
+import { filterOrders, mapOrderDoc } from '../utils/orders.utils';
+
+/** أقصى عدد طلبات بنسمع عليه لحظياً (كل طلب = قراءة واحدة من الحد المجاني) */
+const MAX_LIVE_ORDERS = 300;
 
 const initialFilters: OrdersFilters = {
   searchTerm: '',
@@ -46,100 +56,112 @@ function playChime() {
   } catch {}
 }
 
+const INTENT_AR: Record<string, string> = {
+  AQEEQA: "عقيقة",
+  ADHIYA: "أضحية",
+  NAZR: "نذر",
+  SADAKA: "صدقة",
+  KAFFARA: "كفارة",
+  BUY: "شراء",
+};
+
+/**
+ * إشعار نظام للطلب الجديد — بيظهر لما الصفحة مش قدام الموظف (تاب في الخلفية / الشاشة مقفولة)
+ * مفيش سيرفر يبعت Push، فالصفحة نفسها هي اللي بتعرض الإشعار عن طريق الـ service worker
+ */
+async function showOrderNotification(order: OrderDoc) {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+  if (document.visibilityState === "visible") return;
+
+  const intentAr = INTENT_AR[order.intent] ?? order.intent;
+  const qtyPart = order.quantity > 1 ? ` ×${order.quantity}` : "";
+  const title = `طلب ${intentAr} #${order.orderNumber}`;
+  const options = {
+    body: `${order.productName}${qtyPart} — ${order.beneficiaryName}\n📞 ${order.phone}`,
+    // Android مش بيعرض أيقونات SVG في الإشعارات — لازم PNG
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    tag: `order-${order.id}`,
+    renotify: true,
+    vibrate: [200, 100, 200, 100, 300],
+    requireInteraction: true,
+    data: { url: "/admin/orders" },
+    dir: "rtl",
+    lang: "ar",
+  } as NotificationOptions;
+
+  try {
+    const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (reg) {
+      await reg.showNotification(title, options);
+      return;
+    }
+  } catch {}
+  try {
+    // احتياطي لو مفيش service worker (الديسكتوب بيقبل new Notification)
+    const n = new Notification(title, options);
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch {}
+}
+
 export function useOrders(archived = false) {
-  const [data, setData] = useState<PaginatedOrders | null>(null);
+  const [allOrders, setAllOrders] = useState<Order[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedRows, setSelectedRows] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState<OrdersFilters>(initialFilters);
-  const [loadingId] = useState<string | null>(null);
-  const latestOrderIdRef = useRef<string | null>(null);
-  const isFetchingRef = useRef(false);
-  const hasPushRef = useRef(false);
-  const debouncedSearch = useDebounce(filters.searchTerm, 500);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [subscriptionKey, setSubscriptionKey] = useState(0);
+  // أكبر رقم طلب شفناه — عشان ما نعتبرش طلب قديم دخل القائمة (بعد أرشفة/تعديل) طلب جديد
+  const maxOrderNumberRef = useRef(0);
+  const debouncedSearch = useDebounce(filters.searchTerm, 300);
 
-  const fetchOrders = useCallback(async (silent = false) => {
-    if (silent && isFetchingRef.current) return; // منع concurrent fetches
-    isFetchingRef.current = true;
-    if (!silent) setIsLoading(true);
-    try {
-      const response = await ordersService.fetchAll(
-        currentPage,
-        ITEMS_PER_PAGE,
-        debouncedSearch,
-        filters.status,
-        filters.orderType,
-        filters.bookingType,
-        filters.scope,
-        filters.sortBy,
-        archived
-      );
-
-      if (silent && response.orders.length > 0) {
-        const newLatestId = response.orders[0].id;
-        if (latestOrderIdRef.current && newLatestId !== latestOrderIdRef.current) {
-          toast.success('طلب جديد وصل!', { duration: 5000 });
-          playChime();
-        }
-        latestOrderIdRef.current = newLatestId;
-      } else if (response.orders.length > 0) {
-        latestOrderIdRef.current = response.orders[0].id;
-      }
-
-      setData(response);
-    } catch {
-      if (!silent) toast.error('حدث خطأ في تحميل الطلبات');
-    } finally {
-      if (!silent) setIsLoading(false);
-      isFetchingRef.current = false;
-    }
-  }, [
-    currentPage,
-    debouncedSearch,
-    filters.status,
-    filters.orderType,
-    filters.bookingType,
-    filters.scope,
-    filters.sortBy,
-  ]);
-
+  // اشتراك لحظي واحد (onSnapshot) بدل الـ polling — الطلبات الجديدة بتظهر لوحدها
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    setIsLoading(true);
+    const unsubscribe = subscribeOrders(
+      { archived, status: 'all', max: MAX_LIVE_ORDERS },
+      (docs, added, isFirst) => {
+        setAllOrders(docs.map(mapOrderDoc));
+        setIsLoading(false);
 
-  // Real-time: service worker pushes message when new order arrives
-  useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+        const prevMax = maxOrderNumberRef.current;
+        const currentMax = docs.reduce((m, o) => Math.max(m, o.orderNumber || 0), 0);
+        maxOrderNumberRef.current = Math.max(prevMax, currentMax);
 
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === "NEW_ORDER") {
-        hasPushRef.current = true;
+        // prevMax = 0 يعني أول snapshot كان فاضي (كاش محلي فاضي) — مش طلبات جديدة فعلاً
+        if (isFirst || archived || prevMax === 0) return;
+
+        const fresh = added
+          .filter((o) => o.orderNumber > prevMax && o.status === 'PENDING')
+          .sort((a, b) => a.orderNumber - b.orderNumber);
+        if (fresh.length === 0) return;
+
         playChime();
-        fetchOrders(true);
+        if (fresh.length > 3) {
+          toast.success(`وصل ${fresh.length} طلبات جديدة!`, { duration: 8000 });
+        } else {
+          fresh.forEach((o) =>
+            toast.success(`طلب جديد #${o.orderNumber} — ${o.beneficiaryName}`, { duration: 8000 })
+          );
+        }
+        fresh.slice(-5).forEach((o) => {
+          showOrderNotification(o);
+        });
+      },
+      (err) => {
+        console.error('orders subscription failed:', err);
+        setIsLoading(false);
+        setAllOrders((prev) => prev ?? []);
+        toast.error('حدث خطأ في تحميل الطلبات');
       }
-    };
-
-    navigator.serviceWorker.addEventListener("message", handleMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", handleMessage);
-  }, [fetchOrders]);
-
-  // Fallback polling — أسرع لو الـ push مش شغال، وأبطأ لو شغال (احتياطي لو push ضاع)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      fetchOrders(true);
-    }, hasPushRef.current ? 120000 : 30000);
-    return () => clearInterval(interval);
-  }, [fetchOrders]);
-
-  // لما الموظف يرجع للتاب/التطبيق على الموبايل، حدّث الطلبات فوراً
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible") fetchOrders(true);
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [fetchOrders]);
+    );
+    return unsubscribe;
+  }, [archived, subscriptionKey]);
 
   // المتصفح مش بيسمح بالصوت غير بعد أول لمسة — نفك قفل الصوت عند أول تفاعل
   useEffect(() => {
@@ -153,86 +175,75 @@ export function useOrders(archived = false) {
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
 
+  const effectiveFilters = useMemo(
+    () => ({ ...filters, searchTerm: debouncedSearch }),
+    [filters, debouncedSearch]
+  );
+
+  const filteredOrders = useMemo(
+    () => filterOrders(allOrders ?? [], effectiveFilters),
+    [allOrders, effectiveFilters]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ITEMS_PER_PAGE));
+
+  // لو القائمة قصرت (أرشفة/حذف) والصفحة الحالية بقت فاضية نرجع لآخر صفحة
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const orders = useMemo(
+    () => filteredOrders.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE),
+    [filteredOrders, currentPage]
+  );
+
+  // التحديثات بتظهر فوراً (Firestore بيطبق الكتابة محلياً قبل السيرفر) — مش محتاجين optimistic يدوي
   const archiveOrder = useCallback(async (id: string) => {
-    const previous = data;
-    setData((prev) =>
-      prev ? { ...prev, orders: prev.orders.filter((o) => o.id !== id) } : prev
-    );
+    setLoadingId(id);
     try {
-      await ordersService.archiveOrder(id);
+      await setOrderArchived(id, true);
       toast.success('تم أرشفة الطلب');
     } catch {
-      setData(previous);
       toast.error('فشل أرشفة الطلب');
+    } finally {
+      setLoadingId(null);
     }
-  }, [data]);
+  }, []);
 
   const deleteOrder = useCallback(async (id: string) => {
-    const previous = data;
-    setData((prev) =>
-      prev ? { ...prev, orders: prev.orders.filter((o) => o.id !== id) } : prev
-    );
+    setLoadingId(id);
     try {
-      await ordersService.deleteOrder(id);
+      await dbDeleteOrder(id);
       toast.success('تم حذف الطلب نهائياً');
     } catch {
-      setData(previous);
       toast.error('فشل حذف الطلب');
+    } finally {
+      setLoadingId(null);
     }
-  }, [data]);
+  }, []);
 
-  const fetchAllForExport = useCallback(async (): Promise<Order[]> => {
+  const updateOrderStatus = useCallback(async (id: string, status: string) => {
+    setLoadingId(id);
     try {
-      const response = await ordersService.fetchAll(
-        1,
-        1000,
-        filters.searchTerm,
-        filters.status,
-        filters.orderType,
-        filters.bookingType,
-        filters.scope,
-        filters.sortBy
-      );
-      return response.orders;
+      await dbUpdateOrderStatus(id, status as OrderStatus);
+      toast.success('تم تحديث حالة الطلب');
     } catch {
-      toast.error('حدث خطأ في تصدير الطلبات');
-      return [];
+      toast.error('فشل تحديث حالة الطلب');
+    } finally {
+      setLoadingId(null);
     }
-  }, [filters]);
+  }, []);
 
-  const updateOrderStatus = useCallback(
-    async (id: string, status: string) => {
-      const previous = data;
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              orders: prev.orders.map((o) =>
-                o.id === id ? { ...o, status: status as Order['status'] } : o
-              ),
-            }
-          : prev
-      );
-      try {
-        await ordersService.updateStatus(id, status);
-        toast.success('تم تحديث حالة الطلب');
-      } catch {
-        setData(previous);
-        toast.error('فشل تحديث حالة الطلب');
-      }
-    },
-    [data]
-  );
+  // التصدير من نفس القائمة المحمّلة (بدون قراءات إضافية)
+  const fetchAllForExport = useCallback(async (): Promise<Order[]> => {
+    return filterOrders(allOrders ?? [], filters);
+  }, [allOrders, filters]);
 
   const handleSelectAll = useCallback(
     (checked: boolean) => {
-      if (checked && data?.orders) {
-        setSelectedRows(data.orders.map((order) => order.id));
-      } else {
-        setSelectedRows([]);
-      }
+      setSelectedRows(checked ? orders.map((order) => order.id) : []);
     },
-    [data?.orders]
+    [orders]
   );
 
   const handleSelectRow = useCallback((id: string, checked: boolean) => {
@@ -252,12 +263,18 @@ export function useOrders(archived = false) {
     setCurrentPage(1);
   }, []);
 
+  // الاشتراك لحظي أصلاً — refetch بيعيد الاشتراك بس (مثلاً بعد خطأ في الصلاحيات)
+  const refetch = useCallback(async () => {
+    setSubscriptionKey((k) => k + 1);
+  }, []);
+
   return {
-    orders: data?.orders || [],
+    orders,
     isLoading,
     selectedRows,
     currentPage,
-    totalPages: data?.totalPages || 1,
+    totalPages,
+    totalOrders: filteredOrders.length,
     filters,
     selectedOrder: null,
     itemsPerPage: ITEMS_PER_PAGE,
@@ -266,7 +283,7 @@ export function useOrders(archived = false) {
     resetFilters,
     updateFilter,
     setCurrentPage,
-    refetch: fetchOrders,
+    refetch,
     fetchAllForExport,
     updateOrderStatus,
     archiveOrder,

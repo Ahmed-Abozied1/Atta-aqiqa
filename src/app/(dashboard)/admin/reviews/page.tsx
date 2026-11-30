@@ -7,7 +7,8 @@ import { AppButton } from "@/components/common/AppButton";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Search, ChevronRight, ChevronLeft, CheckCircle, XCircle, Plus, Star as StarIcon, X } from "lucide-react";
-import { UploadDropzone } from "@/lib/uploadthing";
+import { ImageDropzone } from "@/features/admin-products/components/ImageUpload";
+import { listProducts } from "@/lib/db/products";
 import Image from "next/image";
 import { toast } from "sonner";
 import {
@@ -45,6 +46,7 @@ export default function AdminReviewsPage() {
     handleApprove,
     handleReject,
     handleDelete,
+    handleCreate,
   } = useAdminReviews();
 
   const [approvingId, setApprovingId] = useState<string | null>(null);
@@ -57,9 +59,9 @@ export default function AdminReviewsPage() {
   const [form, setForm] = useState({ guestName: "", guestImage: "", productId: "", rating: 5, comment: "" });
 
   useEffect(() => {
-    fetch("/api/products?limit=100")
-      .then((r) => r.json())
-      .then((d) => setProducts(d.data || []));
+    listProducts()
+      .then((list) => setProducts(list.map((p) => ({ id: p.id, name: p.name }))))
+      .catch(() => setProducts([]));
   }, []);
 
   const handleAddReview = async () => {
@@ -68,22 +70,22 @@ export default function AdminReviewsPage() {
       return;
     }
     setAddLoading(true);
-    try {
-      const res = await fetch("/api/admin/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) throw new Error();
+    const ok = await handleCreate({
+      productId: form.productId,
+      productName: products.find((p) => p.id === form.productId)?.name ?? null,
+      rating: form.rating,
+      comment: form.comment,
+      name: form.guestName.trim(),
+      image: form.guestImage || null,
+    });
+    if (ok) {
       toast.success("تم إضافة التقييم");
       setShowAddModal(false);
       setForm({ guestName: "", guestImage: "", productId: "", rating: 5, comment: "" });
-      window.location.reload();
-    } catch {
+    } else {
       toast.error("فشل في إضافة التقييم");
-    } finally {
-      setAddLoading(false);
     }
+    setAddLoading(false);
   };
 
   const onApprove = async (id: string) => {
@@ -213,18 +215,8 @@ export default function AdminReviewsPage() {
                 </div>
               ) : (
                 <div className="border-2 border-dashed border-gray-300 rounded-xl p-3">
-                  <UploadDropzone
-                    endpoint="reviewImage"
-                    onClientUploadComplete={(res) => {
-                      if (res?.[0]?.url) setForm((f) => ({ ...f, guestImage: res[0].url }));
-                    }}
-                    onUploadError={() => { toast.error("فشل رفع الصورة"); }}
-                    appearance={{
-                      container: "border-0 p-0",
-                      button: "bg-primary text-white rounded-lg px-4 py-2 text-sm",
-                      label: "text-gray-500 text-sm",
-                      allowedContent: "text-gray-400 text-xs",
-                    }}
+                  <ImageDropzone
+                    onUploaded={(url) => setForm((f) => ({ ...f, guestImage: url }))}
                   />
                 </div>
               )}

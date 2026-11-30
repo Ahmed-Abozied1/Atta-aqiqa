@@ -22,6 +22,7 @@ export const INTENT_LABELS: Record<OrderIntent, string> = {
   NAZR: 'نذر',
   ADHIYA: 'أضحية',
   KAFFARA: 'كفارة يمين',
+  BUY: 'شراء',
 };
 
 export const STATUS_OPTIONS: Array<{ value: string; label: string }> = [

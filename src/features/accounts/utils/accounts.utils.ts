@@ -14,18 +14,31 @@ export const getRoleLabel = (role: string): string => {
 export const filterUsers = (users: User[], filters: AccountsFilters): User[] => {
   let filtered = [...users]
 
-  if (filters.searchTerm) {
-    const searchLower = filters.searchTerm.toLowerCase()
+  // العملاء = USER | فريق العمل = ADMIN + STAFF
+  filtered = filtered.filter(user =>
+    filters.role === 'team' ? user.role === 'ADMIN' || user.role === 'STAFF' : user.role === 'USER'
+  )
+
+  const term = filters.searchTerm.trim().toLowerCase()
+  if (term) {
     filtered = filtered.filter(user =>
-      user.name.toLowerCase().includes(searchLower) ||
-      user.email.toLowerCase().includes(searchLower) ||
-      user.phone?.includes(filters.searchTerm)
+      (user.name || '').toLowerCase().includes(term) ||
+      (user.email || '').toLowerCase().includes(term) ||
+      (user.phone || '').includes(term)
     )
   }
 
   if (filters.status && filters.status !== 'all') {
     const isActive = filters.status === 'active'
-    filtered = filtered.filter(user => user.emailVerified === isActive)
+    filtered = filtered.filter(user => (user.isActive !== false) === isActive)
+  }
+
+  if (filters.sortBy === 'name') {
+    filtered.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'))
+  } else if (filters.sortBy === 'oldest') {
+    filtered.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  } else {
+    filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
   return filtered
@@ -36,7 +49,7 @@ export const prepareUsersExportData = (users: User[]) => {
     'الاسم': user.name,
     'البريد الإلكتروني': user.email,
     'رقم الهاتف': user.phone || '-',
-    'الحالة': user.emailVerified ? 'نشط' : 'غير نشط',
+    'الحالة': user.isActive !== false ? 'نشط' : 'غير نشط',
     'الدور': getRoleLabel(user.role),
     'تاريخ التسجيل': formatUserDate(user.createdAt),
   }))

@@ -3,7 +3,6 @@ export type UserRole = 'ADMIN' | 'STAFF' | 'USER';
 export type AccountsTab = 'customers' | 'team';
 
 export interface User {
-  emailVerified: boolean;
   id: string;
   name: string;
   email: string;

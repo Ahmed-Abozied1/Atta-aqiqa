@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import ProductPage from "@/features/products/components"
-import { ProductSchema } from "@/components/common/ProductSchema"
-import prisma from "@/lib/prisma"
-import { notFound } from "next/navigation"
-import { unstable_cache } from "next/cache"
+import ProductPage from "@/features/products/components";
+import { FALLBACK_PRODUCT_ID } from "@/features/products/constants";
+import { ProductSchema } from "@/components/common/ProductSchema";
+import { fetchProductsAtBuild, fetchProductAtBuild } from "@/lib/db/build";
 
 const BASE_URL = "https://www.ataa-aqiqa.com";
 
@@ -11,41 +10,34 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-const getCachedProduct = unstable_cache(
-  async (id: string) => {
-    const raw = await prisma.product.findFirst({
-      where: { OR: [{ slug: id }, { id }] },
-      include: {
-        reviews: {
-          where: { isApproved: true },
-          select: { id: true, rating: true, comment: true, guestName: true, guestImage: true, createdAt: true, user: { select: { name: true, image: true } } },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-        },
-      },
-    });
+// static export: كل المنتجات بتتبني وقت الـ build + صفحة احتياطية "_"
+// للمنتجات الجديدة (Firebase Hosting بيعمل rewrite لـ /product/_.html)
+export const dynamicParams = false;
 
-    if (!raw) return null;
+export async function generateStaticParams() {
+  const products = await fetchProductsAtBuild();
+  const ids = new Set(products.map((p) => p.slug ?? p.id));
+  ids.add(FALLBACK_PRODUCT_ID);
+  return [...ids].map((id) => ({ id }));
+}
 
-    const averageRating =
-      raw.reviews.length > 0
-        ? raw.reviews.reduce((sum, r) => sum + r.rating, 0) / raw.reviews.length
-        : 0;
-
-    return JSON.parse(JSON.stringify({
-      ...raw,
-      averageRating,
-      reviewsCount: raw.reviews.length,
-    }));
-  },
-  ["product-detail"],
-  { revalidate: 300, tags: ["products"] }
-);
+function decodeParam(id: string) {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const decoded = decodeURIComponent(id);
-  const product = await getCachedProduct(decoded);
+  const decoded = decodeParam(id);
+
+  if (decoded === FALLBACK_PRODUCT_ID) {
+    return { title: "عطاء", robots: { index: false, follow: true } };
+  }
+
+  const product = await fetchProductAtBuild(decoded);
 
   if (!product) return { title: "المنتج غير موجود" };
 
@@ -57,7 +49,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const image = product.imageUrl ?? "/images/hero-bg.webp";
 
   return {
-    title,
+    // القالب في layout بيضيف "| عطاء" لوحده
+    title: product.name,
     description,
     alternates: { canonical: url },
     openGraph: {
@@ -80,23 +73,31 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function page({ params }: PageProps) {
   const { id } = await params;
-  const decoded = decodeURIComponent(id);
-  const initialProduct = await getCachedProduct(decoded);
-  if (!initialProduct) notFound();
+  const decoded = decodeParam(id);
 
-  const productUrl = `${BASE_URL}/product/${encodeURIComponent(initialProduct.slug ?? initialProduct.id)}`;
+  // الصفحة الاحتياطية: المنتج بيتحمّل على الكلاينت من اللينك
+  if (decoded === FALLBACK_PRODUCT_ID) {
+    return <ProductPage id={FALLBACK_PRODUCT_ID} />;
+  }
+
+  const initialProduct = await fetchProductAtBuild(decoded);
+  const productUrl = initialProduct
+    ? `${BASE_URL}/product/${encodeURIComponent(initialProduct.slug ?? initialProduct.id)}`
+    : null;
 
   return (
     <>
-      <ProductSchema
-        name={initialProduct.name}
-        description={initialProduct.description}
-        image={initialProduct.imageUrl}
-        price={initialProduct.price}
-        rating={initialProduct.averageRating}
-        reviewCount={initialProduct.reviewsCount}
-        url={productUrl}
-      />
+      {initialProduct && productUrl && (
+        <ProductSchema
+          name={initialProduct.name}
+          description={initialProduct.description}
+          image={initialProduct.imageUrl ?? undefined}
+          price={initialProduct.price}
+          rating={initialProduct.averageRating}
+          reviewCount={initialProduct.reviewsCount}
+          url={productUrl}
+        />
+      )}
       <ProductPage id={decoded} initialProduct={initialProduct} />
     </>
   );

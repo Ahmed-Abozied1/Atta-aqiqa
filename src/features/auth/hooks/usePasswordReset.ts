@@ -1,33 +1,26 @@
 import { useState } from "react";
-import { AuthService } from "../services/auth.service";
 import { ResetPasswordFormData } from "../schemas/password.schema";
-import { getAuthErrorMessage } from "@/lib/auth-error";
 import { toast } from "sonner";
 import { useModalStore } from "@/store/useModalStore";
+import { resetPassword as confirmReset, authErrorMessage } from "@/lib/auth/actions";
 
-export const usePasswordReset = (role: 'ADMIN' | 'USER') => {
+export const usePasswordReset = (_role: 'ADMIN' | 'USER') => {
   const [isLoading, setIsLoading] = useState(false);
   const { open } = useModalStore();
 
-  const resetPassword = async (data: ResetPasswordFormData, token: string) => {
+  /** oobCode = الكود اللي جاي في لينك Firebase */
+  const resetPassword = async (data: ResetPasswordFormData, oobCode: string) => {
     if (isLoading) return false;
     setIsLoading(true);
     try {
-      const { error: apiError } = await AuthService.resetPassword(data.password, token);
-
-      if (apiError) {
-        toast.error(getAuthErrorMessage(apiError.code));
-        setIsLoading(false);
-        return false;
-      }
-
+      await confirmReset(oobCode, data.password);
       open("PASSWORD_UPDATED_SUCCESS");
-
       return true;
     } catch (err) {
-      toast.error("حدث خطأ غير متوقع");
-      setIsLoading(false);
+      toast.error(authErrorMessage(err));
       return false;
+    } finally {
+      setIsLoading(false);
     }
   };
 

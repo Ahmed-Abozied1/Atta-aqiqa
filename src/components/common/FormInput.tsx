@@ -13,6 +13,8 @@ interface FormInputProps<T extends FieldValues> {
   dir?: 'rtl' | 'ltr';
   leftElement?: React.ReactNode;
   rightElement?: React.ReactNode;
+  /** للعرض فقط (القيمة بتفضل موجودة في الفورم عكس disabled) */
+  readOnly?: boolean;
 }
 
 export function FormInput<T extends FieldValues>({
@@ -25,6 +27,7 @@ export function FormInput<T extends FieldValues>({
   dir = 'rtl',
   leftElement,
   rightElement,
+  readOnly,
 }: FormInputProps<T>) {
   return (
     <div className="space-y-2">
@@ -50,7 +53,9 @@ export function FormInput<T extends FieldValues>({
           placeholder={placeholder}
           dir={dir}
           {...register(name)}
-          className={`p-3 md:p-4 text-regular-normal text-paragraph border-[1.5px] border-border focus:border-primary outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 block h-auto rounded-lg 
+          readOnly={readOnly}
+          aria-readonly={readOnly || undefined}
+          className={`${readOnly ? 'bg-card cursor-not-allowed opacity-80 ' : ''}p-3 md:p-4 text-regular-normal text-paragraph border-[1.5px] border-border focus:border-primary outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 block h-auto rounded-lg 
             ${(rightElement ? 'pr-12!' : '')} 
             ${(leftElement || error ? 'pl-12!' : '')} 
             ${error ? 'border-red-500' : ''}`}

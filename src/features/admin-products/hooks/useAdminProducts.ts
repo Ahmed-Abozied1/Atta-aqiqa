@@ -1,44 +1,57 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { listProducts } from "@/lib/db/products";
 import { Product } from "../types/admin-products.types";
 
 export function useAdminProducts() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [selectedRows, setSelectedRows] = useState<string[]>([]);
 
   const itemsPerPage = 10;
 
-  const fetchProducts = useCallback(async (page = 1) => {
+  const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: itemsPerPage.toString(),
-      });
-
-      const response = await fetch(`/api/products?${params}`);
-      const data = await response.json();
-
-      const productsWithIntents = (data.data || []).map((product: any) => ({
-        ...product,
-        intents: product.intents || []
-      }));
-
-      setProducts(productsWithIntents);
-      const total = data.pagination?.total ?? 0;
-      setTotalPages(Math.max(1, Math.ceil(total / itemsPerPage)));
+      const docs = await listProducts();
+      setAllProducts(
+        docs.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          price: p.price,
+          location: p.location,
+          beneficiaries: p.beneficiaries,
+          intents: p.intents || [],
+          imageUrl: p.imageUrl,
+          rating: p.averageRating ?? 0,
+          reviewsCount: p.reviewsCount ?? 0,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        }))
+      );
     } catch {
-      setProducts([]);
+      setAllProducts([]);
     } finally {
       setIsLoading(false);
     }
-  }, [itemsPerPage]);
+  }, []);
 
   useEffect(() => {
-    fetchProducts(currentPage);
-  }, [fetchProducts, currentPage]);
+    fetchProducts();
+  }, [fetchProducts]);
+
+  const totalPages = Math.max(1, Math.ceil(allProducts.length / itemsPerPage));
+
+  // لو اتحذف آخر منتج في آخر صفحة نرجع صفحة
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const products = useMemo(
+    () => allProducts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [allProducts, currentPage]
+  );
 
   const handleSelectAll = useCallback((checked: boolean) => {
     setSelectedRows(checked ? products.map((p) => p.id) : []);
@@ -48,7 +61,7 @@ export function useAdminProducts() {
     setSelectedRows((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
   }, []);
 
-  const refetch = useCallback(() => fetchProducts(currentPage), [fetchProducts, currentPage]);
+  const refetch = useCallback(() => fetchProducts(), [fetchProducts]);
 
   return {
     products,

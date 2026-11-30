@@ -39,6 +39,7 @@ export function AccountForm() {
             register={register}
             error={errors.email}
             placeholder="أدخل البريد الإلكتروني"
+            readOnly
           />
           {isEmailChangePending && (
             <p className="text-sm text-primary mt-1">

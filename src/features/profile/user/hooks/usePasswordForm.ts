@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { PasswordFormData } from "../types/profile.types";
 import { passwordFormSchema } from "../schemas/profile.schema";
-import { profileService } from "@/features/common/profile.service";
+import { profileService } from "../services/profile.service";
 
 export const usePasswordForm = () => {
   const [isLoading, setIsLoading] = useState(false);

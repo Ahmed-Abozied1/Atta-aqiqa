@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { CreateOrderPayload } from "../types/product.types";
+import { createOrder as createOrderDoc } from "@/lib/db/orders";
+import type { IntentType, OrderDoc } from "@/lib/db/types";
+
+export interface CreateOrderPayload {
+  productId: string;
+  intent: string;
+  beneficiaryName: string;
+  phone: string;
+  quantity: number;
+}
 
 interface UseCreateOrderReturn {
-  createOrder: (payload: CreateOrderPayload) => Promise<any | false>;
+  createOrder: (payload: CreateOrderPayload) => Promise<OrderDoc | false>;
   isSubmitting: boolean;
   error: string | null;
 }
@@ -16,28 +25,17 @@ export function useCreateOrder(): UseCreateOrderReturn {
     setError(null);
 
     try {
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      // السعر بيتحسب من سعر المنتج في Firestore (والـ rules بتتأكد منه)
+      return await createOrderDoc({
+        productId: payload.productId,
+        intent: payload.intent as IntentType,
+        beneficiaryName: payload.beneficiaryName,
+        phone: payload.phone,
+        quantity: payload.quantity,
       });
-
-      const contentType = response.headers.get("content-type") || "";
-      const body = contentType.includes("application/json")
-        ? await response.json().catch(() => null)
-        : null;
-
-      if (!response.ok) {
-        const message =
-          (body && (body.error || body.message)) ||
-          `Request failed with status ${response.status}`;
-        setError(message);
-        return false;
-      }
-
-      return body ?? true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
+      console.error("Error creating order:", err);
+      const message = err instanceof Error && err.message === "المنتج غير موجود" ? err.message : "فشل في إنشاء الطلب";
       setError(message);
       return false;
     } finally {

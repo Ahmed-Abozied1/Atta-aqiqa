@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Camera, Loader2 } from "lucide-react";
-import { UploadButton } from "@/lib/uploadthing";
+import { uploadImage } from "@/lib/upload";
 import Image from "next/image";
 import { toast } from "sonner";
 
@@ -24,36 +24,27 @@ export const ImageUpload = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const handleUploadComplete = async (res: any) => {
-    const url = res?.[0]?.url;
-    if (url) {
-      await onImageUpload(url);
-      setUploadProgress(0);
-    } else {
-      toast.error("فشل في الحصول على رابط الصورة");
-    }
-    setIsUploading(false);
-  };
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleUploadError = (error: Error) => {
-    console.error("Upload error:", error);
-    toast.error(error.message || "حدث خطأ أثناء رفع الصورة");
-    setIsUploading(false);
-    setUploadProgress(0);
-  };
-
-  const handleUploadBegin = () => {
+  const handleFile = async (file: File) => {
     setIsUploading(true);
     setUploadProgress(0);
+    // تقدّم تقريبي (fetch مش بيدي progress حقيقي)
     const interval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
-        return prev + 10;
-      });
+      setUploadProgress((prev) => (prev >= 90 ? 90 : prev + 10));
     }, 200);
+    try {
+      const url = await uploadImage(file);
+      await onImageUpload(url);
+    } catch (error) {
+      console.error("Upload error:", error);
+      toast.error(error instanceof Error ? error.message : "حدث خطأ أثناء رفع الصورة");
+    } finally {
+      clearInterval(interval);
+      setIsUploading(false);
+      setUploadProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const isProcessing = isLoading || isUploading;
@@ -94,19 +85,25 @@ export const ImageUpload = ({
 
       {!isProcessing && (
         <div className="absolute inset-0 bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-          <UploadButton
-            endpoint="profileImageUploader"
-            onClientUploadComplete={handleUploadComplete}
-            onUploadError={handleUploadError}
-            onUploadBegin={handleUploadBegin}
-            appearance={{
-              button: "bg-primary text-white p-2 rounded-full hover:bg-primary/90 w-auto h-auto transition-all duration-200",
-              container: "m-0",
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleFile(file);
             }}
-            content={{
-              button: <Camera className="size-4" />,
-            }}
+            aria-label="اختر صورة"
           />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="bg-primary text-white p-2 rounded-full hover:bg-primary/90 w-auto h-auto transition-all duration-200 cursor-pointer"
+            aria-label="تغيير الصورة"
+          >
+            <Camera className="size-4" />
+          </button>
         </div>
       )}
 

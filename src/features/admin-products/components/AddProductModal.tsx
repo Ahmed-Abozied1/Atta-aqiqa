@@ -9,8 +9,11 @@ import { AppButton } from "@/components/common/AppButton";
 import { FormInput } from "@/components/common/FormInput";
 import { FormTextarea } from "@/components/common/FormTextarea";
 import { FormSelect } from "@/components/common/FormSelect";
-import { UploadDropzone } from "@/lib/uploadthing";
+import { ImageDropzone } from "./ImageUpload";
 import { IntentMultiSelect } from "./IntentMultiSelect";
+import { toast } from "sonner";
+import { createProduct } from "@/lib/db/products";
+import type { IntentType } from "@/lib/db/types";
 import type { Resolver } from "react-hook-form";
 
 type AddModalData = {
@@ -50,36 +53,29 @@ export function AddProductModal({ data }: { data?: AddModalData }) {
       setIsSubmitting(true);
 
       if (!imageUrl) {
-        console.error("No image uploaded");
+        toast.error("ارفع صورة المنتج الأول");
         return;
       }
 
-      const response = await fetch("/api/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.name,
-          description: formData.description,
-          price: Number(formData.price),
-          location: formData.location,
-          beneficiaries: formData.beneficiaries,
-          intents: selectedIntents,
-          imageUrl: imageUrl,
-        }),
+      await createProduct({
+        name: formData.name,
+        description: formData.description,
+        price: Number(formData.price),
+        location: formData.location,
+        beneficiaries: formData.beneficiaries,
+        intents: selectedIntents as IntentType[],
+        imageUrl: imageUrl,
       });
 
-      if (response.ok) {
-        data?.onSuccess?.();
-        reset();
-        setImageUrl("");
-        setSelectedIntents([]);
-        close();
-      } else {
-        const error = await response.json();
-        console.error("Server error:", error);
-      }
+      toast.success("تم إضافة المنتج بنجاح");
+      data?.onSuccess?.();
+      reset();
+      setImageUrl("");
+      setSelectedIntents([]);
+      close();
     } catch (error) {
       console.error("Submission error:", error);
+      toast.error("فشل إضافة المنتج");
     } finally {
       setIsSubmitting(false);
     }
@@ -171,22 +167,11 @@ export function AddProductModal({ data }: { data?: AddModalData }) {
           )}
 
           <div className="border-2 border-dashed border-border rounded-lg p-4 hover:border-primary transition-colors flex-1">
-            <UploadDropzone
-              endpoint="productImage"
-              onClientUploadComplete={(res) => {
-                if (res?.[0]?.url) {
-                  setImageUrl(res[0].url);
-                  setValue("imageUrl", res[0].url);
-                }
-              }}
-              onUploadError={(error) => {
-                console.error("Upload error:", error);
-              }}
-              appearance={{
-                container: "border-0 p-0",
-                button: "bg-primary text-white rounded-lg px-4 py-2 text-sm",
-                label: "text-paragraph text-sm",
-                allowedContent: "text-paragraph text-xs",
+            <ImageDropzone
+              onUploadingChange={setUploading}
+              onUploaded={(url) => {
+                setImageUrl(url);
+                setValue("imageUrl", url);
               }}
             />
           </div>

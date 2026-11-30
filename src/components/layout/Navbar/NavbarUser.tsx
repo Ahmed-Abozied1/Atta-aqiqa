@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { useModalStore } from "@/store/useModalStore";
-import { User } from "@/lib/auth";
 import { UserOutline } from "@/components/ui/icons/UserOutline";
-import { useProfileStore } from "@/store/profileStore";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
+export interface NavbarUserData {
+    name: string | null;
+    image: string | null;
+}
+
 interface Props {
-    user: User | null;
+    user: NavbarUserData | null;
 }
 
 export const NavbarUser = ({ user }: Props) => {
     const { open } = useModalStore();
-    const { user: profileUser } = useProfileStore();
-    const displayUser = profileUser || user;
+    const displayUser = user;
 
     if (displayUser) {
         return (

@@ -7,16 +7,17 @@ import { BookingNavigation } from "./BookingNavigation";
 import { UserDataForm } from "./UserDataForm";
 import { OrderSummary } from "./OrderSummary";
 import { toast } from "sonner";
-import { useSession } from "@/features/auth/hooks/useAuth";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { BookingModalData, PhoneObject } from "../types/product.types";
 import { useCreateOrder } from "../hooks/useCreateOrder";
 import { BOOKING_STEPS } from "../constants";
 import { lead, purchase, setUserData } from "@/lib/pixel";
+import { parsePhone } from "@/features/profile/user/hooks/useAccountForm";
 
 export const BookingModal = () => {
   const { isOpen, close, data, open } = useModalStore();
   const modalData = data as BookingModalData | null;
-  const { data: session } = useSession();
+  const { user } = useAuth();
   const { createOrder, isSubmitting, error } = useCreateOrder();
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -27,15 +28,12 @@ export const BookingModal = () => {
   const activeSteps = BOOKING_STEPS;
 
   useEffect(() => {
-    if (session?.user) setName(session.user.name || "");
-    if (session?.user?.phone) {
-      const userPhone =
-        typeof session.user.phone === "string"
-          ? { country: "+20", number: session.user.phone.replace(/[^0-9]/g, '') }
-          : session.user.phone || { country: "+20", number: "" };
-      setPhone(userPhone);
+    if (user) setName(user.name || "");
+    if (user?.phone) {
+      // يفصل كود الدولة عن الرقم (من غير ما يكرر +20)
+      setPhone(parsePhone(user.phone));
     }
-  }, [session]);
+  }, [user]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -60,7 +58,6 @@ export const BookingModal = () => {
       beneficiaryName: name,
       phone: phoneString,
       quantity: safeQuantity,
-      price: modalData.price,
     };
 
     const result = await createOrder(payload);

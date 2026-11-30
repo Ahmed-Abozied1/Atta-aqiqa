@@ -5,23 +5,24 @@ export type OrderIntent =
   | 'AQEEQA'
   | 'NAZR'
   | 'ADHIYA'
-  | 'KAFFARA';
+  | 'KAFFARA'
+  | 'BUY';
 export interface OrderUser {
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
 }
 
 export interface OrderProduct {
   name: string;
   imageUrl: string | null;
-  location?: 'INSIDE_EGYPT' | 'OUTSIDE_EGYPT';
+  location?: 'INSIDE_EGYPT' | 'OUTSIDE_EGYPT' | null;
 }
 
 export interface Order {
   id: string;
   orderNumber: number;
-  userId: string;
+  userId: string | null;
   productId: string;
   status: OrderStatus;
   totalPrice: number;
@@ -30,8 +31,8 @@ export interface Order {
   intent: OrderIntent;
   beneficiaryName: string;
   phone: string;
-  address: string | null;
-  videoUrl: string | null;
+  address?: string | null;
+  videoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
   product: OrderProduct;

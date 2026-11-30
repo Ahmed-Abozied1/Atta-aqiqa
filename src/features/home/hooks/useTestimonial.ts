@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
-import { homeService } from '../services'
+import { useQuery } from '@tanstack/react-query'
+import { listTestimonials } from '@/lib/db/reviews'
 import { Testimonial } from '../types'
 
 interface UseTestimonialReturn {
@@ -9,40 +9,30 @@ interface UseTestimonialReturn {
   refetch: () => void
 }
 
-let cachedTestimonials: Testimonial[] | null = null;
+async function fetchTestimonials(): Promise<Testimonial[]> {
+  const reviews = await listTestimonials(10)
+  return reviews.map((r) => ({
+    id: r.id,
+    name: r.name || 'مجهول',
+    image: r.image ?? null,
+    rating: r.rating,
+    comment: r.comment ?? '',
+    date: r.createdAt,
+  }))
+}
 
 export function useTestimonial(): UseTestimonialReturn {
-  const [testimonials, setTestimonials] = useState<Testimonial[]>(cachedTestimonials ?? [])
-  const [loading, setLoading] = useState(cachedTestimonials === null)
-  const [error, setError] = useState<Error | null>(null)
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: ['testimonials'],
+    queryFn: fetchTestimonials,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+  })
 
-  const fetchTestimonials = useCallback(async (force = false) => {
-    if (!force && cachedTestimonials !== null) {
-      setTestimonials(cachedTestimonials);
-      setLoading(false);
-      return;
-    }
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await homeService.fetchTestimonials()
-      cachedTestimonials = data || [];
-      setTestimonials(cachedTestimonials)
-    } catch (err) {
-      setError(err as Error)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (cachedTestimonials !== null) {
-      setTestimonials(cachedTestimonials);
-      setLoading(false);
-    } else {
-      fetchTestimonials();
-    }
-  }, [fetchTestimonials])
-
-  return { testimonials, loading, error, refetch: () => fetchTestimonials(true) }
+  return {
+    testimonials: data ?? [],
+    loading: isPending,
+    error: error ?? null,
+    refetch: () => void refetch(),
+  }
 }

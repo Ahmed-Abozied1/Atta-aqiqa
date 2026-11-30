@@ -1,0 +1,99 @@
+rules_version = '2';
+
+// مفيش سيرفر — القواعد دي هي الحماية الوحيدة للبيانات
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasRole(roles) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && me().isActive == true
+        && me().role in roles;
+    }
+    function isAdmin() { return hasRole(['ADMIN']); }
+    function isStaff() { return hasRole(['ADMIN', 'STAFF']); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+
+    // ===== المستخدمين =====
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isStaff();
+      // التسجيل: المستخدم يعمل الـ doc بتاعه بدور USER بس
+      allow create: if (signedIn() && request.auth.uid == uid
+                        && request.resource.data.role == 'USER'
+                        && request.resource.data.isActive == true
+                        && request.resource.data.email == request.auth.token.email.lower())
+                    || isAdmin();
+      // المستخدم يعدّل اسمه/موبايله/صورته بس — الدور والتفعيل للأدمن
+      allow update: if (signedIn() && request.auth.uid == uid
+                        && onlyChanges(['name', 'phone', 'image', 'updatedAt']))
+                    || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ===== المنتجات =====
+    match /products/{id} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        // اعتماد تقييم بيحدّث إحصائيات التقييم (الموظف/الأدمن)
+        || (isStaff() && onlyChanges(['reviewsCount', 'ratingSum', 'averageRating']));
+    }
+
+    // ===== عداد أرقام الطلبات =====
+    match /counters/orders {
+      allow read: if true;
+      // يزيد 1 بالظبط، ولازم الطلب بنفس الرقم يتعمل في نفس العملية
+      allow create: if request.resource.data.last == 1
+                    && existsAfter(/databases/$(database)/documents/orders/1);
+      allow update: if request.resource.data.last == resource.data.last + 1
+                    && existsAfter(/databases/$(database)/documents/orders/$(string(request.resource.data.last)));
+    }
+
+    // ===== الطلبات =====
+    match /orders/{orderId} {
+      allow read: if isStaff() || (signedIn() && resource.data.userId == request.auth.uid);
+
+      // أي حد (حتى الضيف) يقدر يعمل طلب — بس بالسعر الحقيقي وبرقم من العداد
+      allow create: if
+        orderId == string(request.resource.data.orderNumber)
+        && getAfter(/databases/$(database)/documents/counters/orders).data.last == request.resource.data.orderNumber
+        && !exists(/databases/$(database)/documents/orders/$(orderId))
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.isArchived == false
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1 && request.resource.data.quantity <= 100
+        && request.resource.data.totalPrice ==
+             get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.price
+             * request.resource.data.quantity
+        && request.resource.data.intent in ['ADHIYA', 'BUY', 'AQEEQA', 'NAZR', 'KAFFARA', 'SADAKA']
+        && str(request.resource.data.beneficiaryName, 2, 100)
+        && str(request.resource.data.phone, 6, 30)
+        && (request.resource.data.userId == null
+            || (signedIn() && request.resource.data.userId == request.auth.uid));
+
+      // الموظف يغيّر الحالة/الأرشفة بس، والحذف للأدمن
+      allow update: if isStaff() && onlyChanges(['status', 'isArchived', 'updatedAt'])
+                    && request.resource.data.status in ['PENDING', 'RECEIVED', 'EXECUTING', 'COMPLETED'];
+      allow delete: if isAdmin();
+    }
+
+    // ===== التقييمات =====
+    match /reviews/{id} {
+      allow read: if resource.data.isApproved == true || isStaff();
+      // أي حد يكتب تقييم بس بيبقى غير معتمد لحد ما الإدارة توافق
+      allow create: if request.resource.data.isApproved == false
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && str(request.resource.data.name, 1, 80)
+        && (request.resource.data.comment == null || str(request.resource.data.comment, 0, 2000))
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+        && (request.resource.data.userId == null
+            || (signedIn() && request.resource.data.userId == request.auth.uid));
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+  }
+}

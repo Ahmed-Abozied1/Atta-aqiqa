@@ -1,27 +1,15 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { authClient } from "@/lib/auth-client";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import type { UserDoc } from "@/lib/db/types";
 
+/**
+ * غلاف بسيط فوق useAuth عشان الكود القديم اللي بيستخدم useSession يفضل شغال
+ * (البيانات بتتحدث لحظياً من Firestore فـ refetch مش محتاجة تعمل حاجة)
+ */
 export const useSession = () => {
-  const [data, setData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { user, isLoading } = useAuth();
+  const data: { user: UserDoc } | null = user ? { user } : null;
 
-  const refetch = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await authClient.getSession();
-      setData(res);
-      return res;
-    } catch (error) {
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refetch();
-  }, [refetch]);
-
-  return { data, isLoading, refetch };
+  return { data, isLoading, refetch: async () => {} };
 };
