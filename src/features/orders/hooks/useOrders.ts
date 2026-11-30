@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
+import { doc, getDocFromServer } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import {
   subscribeOrders,
   updateOrderStatus as dbUpdateOrderStatus,
@@ -118,11 +120,23 @@ export function useOrders(archived = false) {
   const [subscriptionKey, setSubscriptionKey] = useState(0);
   // أكبر رقم طلب شفناه — عشان ما نعتبرش طلب قديم دخل القائمة (بعد أرشفة/تعديل) طلب جديد
   const maxOrderNumberRef = useRef(0);
+  const baselineReadyRef = useRef(false);
   const debouncedSearch = useDebounce(filters.searchTerm, 300);
 
   // اشتراك لحظي واحد (onSnapshot) بدل الـ polling — الطلبات الجديدة بتظهر لوحدها
   useEffect(() => {
     setIsLoading(true);
+    // نقطة البداية = آخر رقم طلب في العداد وقت فتح الصفحة (من السيرفر مش الكاش)
+    // كده الإشعارات تشتغل حتى لو قائمة الطلبات فاضية (كل الطلبات متأرشفة)
+    if (!archived) {
+      getDocFromServer(doc(db, 'counters', 'orders'))
+        .then((snap) => {
+          const last = (snap.data()?.last as number) ?? 0;
+          maxOrderNumberRef.current = Math.max(maxOrderNumberRef.current, last);
+          baselineReadyRef.current = true;
+        })
+        .catch(() => {});
+    }
     const unsubscribe = subscribeOrders(
       { archived, status: 'all', max: MAX_LIVE_ORDERS },
       (docs, added, isFirst) => {
@@ -133,8 +147,8 @@ export function useOrders(archived = false) {
         const currentMax = docs.reduce((m, o) => Math.max(m, o.orderNumber || 0), 0);
         maxOrderNumberRef.current = Math.max(prevMax, currentMax);
 
-        // prevMax = 0 يعني أول snapshot كان فاضي (كاش محلي فاضي) — مش طلبات جديدة فعلاً
-        if (isFirst || archived || prevMax === 0) return;
+        // لو العداد لسه ما اتقراش وprevMax = 0 (أول snapshot من كاش فاضي) — مش طلبات جديدة فعلاً
+        if (isFirst || archived || (prevMax === 0 && !baselineReadyRef.current)) return;
 
         const fresh = added
           .filter((o) => o.orderNumber > prevMax && o.status === 'PENDING')
