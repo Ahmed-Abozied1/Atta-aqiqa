@@ -27,13 +27,37 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderDoc> {
   const qty = Math.max(1, Math.min(100, Math.floor(input.quantity) || 1));
   const user = auth.currentUser;
 
-  const orderNumber = await runTransaction(db, async (tx) => {
+  // ملحوظة: ما بنقراش الطلب تاني بعد الكتابة — الضيف مش مسموحله يقرأ الطلبات (firestore.rules)
+  // فالقراءة كانت بتفشل وتظهر للعميل "فشل" رغم إن الطلب اتسجل → حجز مكرر
+  return runTransaction(db, async (tx) => {
     const productSnap = await tx.get(doc(db, "products", input.productId));
     if (!productSnap.exists()) throw new Error("المنتج غير موجود");
     const product = productSnap.data() as ProductDoc;
 
     const counter = await tx.get(counterRef());
     const next = ((counter.exists() ? counter.data().last : 0) as number) + 1;
+
+    const now = new Date().toISOString();
+    const order: OrderDoc = {
+      id: String(next),
+      orderNumber: next,
+      userId: user?.uid ?? null,
+      userName: user?.displayName ?? null,
+      userEmail: user?.email ?? null,
+      productId: input.productId,
+      productName: product.name,
+      productImage: product.imageUrl ?? null,
+      productLocation: product.location ?? null,
+      status: "PENDING",
+      totalPrice: product.price * qty,
+      quantity: qty,
+      intent: input.intent,
+      beneficiaryName: input.beneficiaryName.trim(),
+      phone: input.phone.trim(),
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
 
     tx.set(counterRef(), { last: next });
     tx.set(doc(db, "orders", String(next)), {
@@ -55,11 +79,8 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderDoc> {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return next;
+    return order;
   });
-
-  const snap = await getDoc(doc(db, "orders", String(orderNumber)));
-  return fromSnap<OrderDoc>(snap);
 }
 
 export interface OrdersQuery {
