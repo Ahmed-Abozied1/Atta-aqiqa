@@ -6,6 +6,7 @@ import { GlobalModalContainer } from "@/components/common/GlobalModalContainer";
 import { Providers } from "@/components/common/Providers";
 import { FacebookPixel } from "@/components/common/FacebookPixel";
 import Script from "next/script";
+import { fetchProductsAtBuild } from "@/lib/db/build";
 
 import 'swiper/css';
 import 'swiper/css/navigation';
@@ -14,17 +15,17 @@ import 'swiper/css/pagination';
 const sstArabic = localFont({
   src: [   
     {
-      path: "../../public/fonts/sst-arabic-roman.ttf",
+      path: "../../public/fonts/sst-arabic-roman.woff2",
       weight: "400",
       style: "normal",
     },
     {
-      path: "../../public/fonts/sst-arabic-medium.ttf",
+      path: "../../public/fonts/sst-arabic-medium.woff2",
       weight: "500",
       style: "normal",
     },
     {
-      path: "../../public/fonts/sst-arabic-bold.ttf",
+      path: "../../public/fonts/sst-arabic-bold.woff2",
       weight: "700",
       style: "normal",
     },
@@ -104,12 +105,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pixelId = process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID;
+  const initialProducts = [...(await fetchProductsAtBuild())].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
 
   return (
     <html lang="ar" dir="rtl">
@@ -145,7 +149,7 @@ export default function RootLayout({
             </noscript>
           </>
         )}
-        <Providers>
+        <Providers initialProducts={initialProducts}>
           <FacebookPixel />
           <GlobalModalContainer />
           {children}

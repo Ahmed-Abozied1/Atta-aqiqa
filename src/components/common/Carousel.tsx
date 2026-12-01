@@ -53,16 +53,23 @@ export function Carousel<T>({
   }, [loading, items.length, swiperApi, mounted]);
 
   if (!mounted) {
+    // قبل ما Swiper يشتغل: لو الداتا جاهزة (من الـ build) بنعرض الكروت نفسها بنفس المقاسات
+    // عشان تظهر في الـ HTML على طول — مش مربعات تحميل فاضية
+    const ready = !loading && items.length > 0;
+    const widths = {
+      "--w-m": `calc((100% - ${(slidesPerView.mobile - 1) * 16}px) / ${slidesPerView.mobile})`,
+      "--w-t": `calc((100% - ${(slidesPerView.tablet - 1) * 16}px) / ${slidesPerView.tablet})`,
+      "--w-d": `calc((100% - ${(slidesPerView.desktop - 1) * 16}px) / ${slidesPerView.desktop})`,
+    } as React.CSSProperties;
     return (
       <div className="relative w-full overflow-hidden">
-        <div className="flex gap-4 pb-8">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div 
+        <div className="flex gap-4 pb-8 items-stretch" style={widths}>
+          {(ready ? items : Array.from({ length: 5 })).map((item, index) => (
+            <div
               key={`mount-fallback-${index}`}
-              className="shrink-0"
-              style={{ width: `${100 / slidesPerView.desktop}%` }}
+              className="shrink-0 flex w-(--w-m) sm:w-(--w-t) lg:w-(--w-d)"
             >
-              {renderSkeleton()}
+              <div className="w-full flex">{ready ? renderItem(item as T) : renderSkeleton()}</div>
             </div>
           ))}
         </div>

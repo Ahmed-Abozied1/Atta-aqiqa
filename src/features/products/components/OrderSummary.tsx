@@ -53,6 +53,7 @@ export const OrderSummary = ({ data, name, quantity, phone }: OrderSummaryProps)
             src={data?.imageUrl || "/images/products/sheep.webp"}
             alt={productName}
             fill
+            sizes="(min-width: 768px) 176px, 100vw"
             className="object-contain"
           />
         </div>

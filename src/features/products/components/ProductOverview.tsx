@@ -119,6 +119,7 @@ export const ProductOverview = ({ product }: ProductOverviewProps) => {
             src={product.imageUrl || "/images/products/sheep.webp"}
             alt={product.name}
             fill
+            sizes="(min-width: 768px) 50vw, 100vw"
             className="object-cover"
             priority
           />

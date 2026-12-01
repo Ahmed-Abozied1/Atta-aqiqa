@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: false,
   images: {
-    unoptimized: true,
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
   },
 };
 

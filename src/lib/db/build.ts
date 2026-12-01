@@ -23,7 +23,8 @@ let cache: Promise<ProductDoc[]> | null = null;
 export function fetchProductsAtBuild(): Promise<ProductDoc[]> {
   cache ??= (async () => {
     try {
-      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/products?pageSize=300&key=${API_KEY}`);
+      // _ = رقم متغير عشان Next ما يرجعش نسخة متكاشة من build قديم (كان بيرجع روابط صور قديمة)
+      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/products?pageSize=300&key=${API_KEY}&_=${Date.now()}`);
       if (!r.ok) return [];
       const j = (await r.json()) as { documents?: { name: string; fields: Record<string, FsValue> }[] };
       return (j.documents ?? []).map((d) => ({
